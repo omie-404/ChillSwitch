@@ -2,7 +2,12 @@
 
 ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowded destinations when popular places get busy.
 
-The project is at its initial setup stage. Crowd information and recommendations are not implemented yet; future crowd data will be clearly identified as simulated unless it is verified real-world information.
+## Project status
+
+- Phase 0: React and Vite project initialized.
+- Phase 1: Basic responsive React app shell and Tailwind CSS configured.
+- The map, destinations, and crowd recommendations have not been implemented yet.
+- Crowd information will be clearly identified as simulated unless verified as real-world information.
 
 ## Requirements
 
@@ -11,7 +16,7 @@ The project is at its initial setup stage. Crowd information and recommendations
 
 ## Run locally
 
-From this folder, install dependencies once:
+From this folder, install dependencies:
 
 ```sh
 npm install
@@ -31,4 +36,4 @@ Open the local address printed in the terminal, usually `http://localhost:5173`.
 - `npm run build` checks and creates a production build in `dist`.
 - `npm run lint` checks the JavaScript code.
 
-The frontend uses React and Vite. Features will be added one phase at a time.
+The frontend uses React, Vite, and Tailwind CSS. Features will be added one phase at a time.
