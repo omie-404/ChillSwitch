@@ -64,7 +64,7 @@ function MapPanel({ onSelect }) {
         <MapSetup />
         <TileLayer
           attribution="&copy; OpenStreetMap contributors"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           eventHandlers={{
             tileerror: () => setTileError(true),
             tileload: () => setTileError(false),
@@ -79,7 +79,7 @@ function MapPanel({ onSelect }) {
             <Marker
               key={destination.id}
               position={[destination.lat, destination.lng]}
-              title={`${destination.name}: ${crowd.level}, ${crowd.percentage}% baseline estimate`}
+              title={`${destination.name}: example ${crowd.level} level`}
               alt={destination.name}
               riseOnHover
               icon={destinationIcons[crowd.level]}
@@ -91,17 +91,17 @@ function MapPanel({ onSelect }) {
                 <div className="destination-popup">
                   <p className="destination-popup-name">{destination.name}</p>
                   <p className="destination-popup-details">
-                    {destination.type} · Capacity{' '}
+                    {destination.type} · Reference capacity{' '}
                     {destination.capacity.toLocaleString('en-IN')}
                   </p>
                   <p className="destination-popup-crowd">
-                    {crowd.percentage}% of reference capacity ·{' '}
+                    Example level ·{' '}
                     <span className={`crowd-level-text crowd-level--${levelClass}`}>
                       {crowd.level}
                     </span>
                   </p>
                   <p className="destination-popup-note">
-                    Baseline estimate, not live occupancy
+                    Uses unverified demo inputs; not live occupancy
                   </p>
                 </div>
               </Popup>
@@ -110,11 +110,11 @@ function MapPanel({ onSelect }) {
         })}
       </MapContainer>
       <div
-        aria-label="Baseline crowd estimate levels"
+        aria-label="Example crowd level colours"
         className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-xl border border-white/80 bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm"
       >
         <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
-          Baseline · not live
+          Example levels · not live
         </p>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {crowdLevels.map((level) => (

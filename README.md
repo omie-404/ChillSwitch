@@ -7,10 +7,10 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 0: React and Vite project initialized.
 - Phase 1: Basic responsive React app shell and Tailwind CSS configured.
 - Phase 2: Interactive Leaflet map with 18 Delhi landmarks and OpenStreetMap tiles.
-- Phase 3: Baseline crowd percentages and levels, plus a reusable travel-time estimate.
+- Phase 3: Placeholder-derived crowd levels and a reusable travel-time estimate.
 - Baseline load values are placeholders associated with Google Maps "Popular Times"
   observations; the observations and their collection date have not been verified.
-- The displayed crowd percentage and colour are baseline estimates, not live occupancy.
+- Map colours are example levels from unverified inputs, not live occupancy.
 - OpenStreetMap requires visible attribution; the map credits OpenStreetMap contributors.
 - Crowd information will be clearly identified as simulated unless verified as real-world information.
 
@@ -48,10 +48,20 @@ attribution is shown on the map, as required by its tile terms. Destination
 names, types, capacities, coordinates, and baseline load values are from the
 project reference dataset. The baseline load values are placeholders associated
 with Google Maps "Popular Times" observations; no per-destination observation
-records or collection date have been verified. They are not live data. Crowd
-percentage is calculated as `baseLoad / capacity × 100` and grouped as Green
-(under 40%), Yellow (40–59%), Orange (60–79%), or Red (80% and above). These
-are reference estimates, not current visitor counts.
+records or collection date have been verified. Google describes Popular Times
+as relative popularity for a place, not a count of visitors. Therefore the
+current map levels are examples from placeholder inputs, not measured crowd
+levels or occupancy. The internal percentage calculation is not displayed as
+an occupancy percentage.
+
+The reference capacities are static values in `src/data/destinations.js`.
+Changing a capacity changes the example level produced by the demo calculation;
+verify its source before treating it as factual.
+
+Map tiles use the OpenStreetMap Foundation’s standard tile endpoint,
+`https://tile.openstreetmap.org/{z}/{x}/{y}.png`, and keep the required visible
+attribution. The public tile service is best-effort and has no service-level
+guarantee.
 
 Estimated driving time uses the Haversine distance between two supplied
 coordinates, multiplied by an approximate Delhi traffic factor of 3 minutes
