@@ -8,6 +8,9 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 1: Basic responsive React app shell and Tailwind CSS configured.
 - Phase 2: Interactive Leaflet map with 18 Delhi landmarks and OpenStreetMap tiles.
 - Phase 3: Placeholder-derived crowd levels and a reusable travel-time estimate.
+- Phase 4 backend: Visitor check-in API deployed to AWS in `ap-south-1`.
+- The React interface is not yet connected to the check-in API; its map levels
+  remain examples from unverified baseline inputs.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Baseline load values are placeholders associated with Google Maps "Popular Times"
@@ -77,5 +80,57 @@ sent to that public service when the route is requested; ChillSwitch does not
 save them. Route distance and duration are estimates from mapped roads, not
 live traffic or navigation instructions. The public OSRM demo is best-effort,
 may be unavailable, and is not a production service.
+
+## Visitor check-in API
+
+The backend accepts voluntary crowd-level reports for the 18 known destinations.
+It stores the destination, selected crowd level, report time, a random report
+key, and a 24-hour TTL. It does not collect a visitor account, name, or
+location. DynamoDB TTL cleanup is asynchronous; reports older than one hour are
+already excluded from summaries even if DynamoDB has not deleted them yet.
+
+The summary endpoint counts reports from the previous 60 minutes. It only
+returns a crowd level after at least three reports agree on a leading level.
+Sparse reports return `insufficient_reports`; tied reports return
+`mixed_reports`. These are crowdsourced signals, not measured visitor counts,
+and anonymous reports can be inaccurate or manipulated. The API is unauthenticated
+and uses low request throttles; it is a hackathon prototype, not a production
+anti-abuse system.
+
+Endpoints:
+
+- `POST /checkins` with JSON `{"placeId":"red-fort","crowdLevel":"Orange"}`
+  submits one report.
+- `GET /checkins?placeId=red-fort` returns the recent summary.
+- Current API base URL:
+  `https://3njt0g1045.execute-api.ap-south-1.amazonaws.com`
+
+Deployment is restricted to the `ap-south-1` AWS region and the local origins
+`http://localhost:5173` and `http://127.0.0.1:5173`. To deploy, configure the
+AWS CLI v2 profile `chillswitch` using your own secure credentials, then run
+from the project folder:
+
+```powershell
+.\backend\deploy.ps1
+```
+
+The deployment script reuses a compatible existing `CheckIns` table and stops
+if its keys do not match `placeId` and `reportKey`. It enables TTL on
+`expiresAt`. The Lambda role can write/query only that table and write logs only
+to its own log group. Lambda logs are retained for seven days; API Gateway
+throttles each route to 1 request per second with a burst of 2. CORS is limited
+to the two local origins above.
+
+To delete resources created by this deployment, run:
+
+```powershell
+.\backend\delete.ps1
+```
+
+The script asks for confirmation, deletes the API, Lambda, its log group, the
+Lambda role and inline policy, and deletes `CheckIns` only if this deployment
+created that table. It preserves any pre-existing table. AWS Budgets provide
+delayed alerts, not a guaranteed hard spending cap; review current prices and
+costs in the AWS console.
 
 Features will be added one phase at a time.

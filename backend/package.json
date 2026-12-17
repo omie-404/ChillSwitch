@@ -1,0 +1,12 @@
+{
+  "name": "chillswitch-checkins-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.933.0",
+    "@aws-sdk/lib-dynamodb": "^3.933.0"
+  }
+}
