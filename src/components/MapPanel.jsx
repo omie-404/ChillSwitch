@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { divIcon } from 'leaflet'
 import {
+  CircleMarker,
   MapContainer,
   Marker,
+  Polyline,
   Popup,
   TileLayer,
   ZoomControl,
   useMap,
+  useMapEvents,
 } from 'react-leaflet'
 import { destinations } from '../data/destinations'
 import { getCrowdMetrics } from '../utils/destinationMetrics'
@@ -25,22 +28,55 @@ const destinationIcons = Object.fromEntries(
   ]),
 )
 
-function MapSetup() {
+function MapSetup({ origin, route, choosingOrigin, onOriginSelect }) {
   const map = useMap()
+
+  useMapEvents({
+    click(event) {
+      if (choosingOrigin) {
+        onOriginSelect({
+          lat: event.latlng.lat,
+          lng: event.latlng.lng,
+          label: 'Map pin',
+        })
+      }
+    },
+  })
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       map.invalidateSize()
+
+      if (route) {
+        map.fitBounds(route.coordinates, { padding: [40, 40], maxZoom: 12 })
+        return
+      }
+
+      if (origin) {
+        map.fitBounds(
+          [...destinationPositions, [origin.lat, origin.lng]],
+          { padding: [30, 30], maxZoom: 12 },
+        )
+        return
+      }
+
       map.fitBounds(destinationPositions, { padding: [30, 30] })
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [map])
+  }, [map, origin, route])
 
   return null
 }
 
-function MapPanel({ onSelect }) {
+function MapPanel({
+  onSelect,
+  origin,
+  route,
+  choosingOrigin,
+  onOriginSelect,
+  onCancelOriginSelection,
+}) {
   const [tileError, setTileError] = useState(false)
 
   function handleMarkerClick(destination) {
@@ -59,9 +95,14 @@ function MapPanel({ onSelect }) {
         zoom={11}
         scrollWheelZoom={false}
         zoomControl={false}
-        className="h-full w-full"
+        className={`h-full w-full${choosingOrigin ? ' leaflet-container--choosing-origin' : ''}`}
       >
-        <MapSetup />
+        <MapSetup
+          origin={origin}
+          route={route}
+          choosingOrigin={choosingOrigin}
+          onOriginSelect={onOriginSelect}
+        />
         <TileLayer
           attribution="&copy; OpenStreetMap contributors"
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -71,6 +112,24 @@ function MapPanel({ onSelect }) {
           }}
         />
         <ZoomControl position="topright" />
+        {route && (
+          <Polyline
+            positions={route.coordinates}
+            pathOptions={{ color: '#0d7d8c', weight: 5, opacity: 0.85 }}
+          />
+        )}
+        {origin && (
+          <CircleMarker
+            center={[origin.lat, origin.lng]}
+            radius={8}
+            pathOptions={{
+              color: '#ffffff',
+              weight: 3,
+              fillColor: '#163d38',
+              fillOpacity: 1,
+            }}
+          />
+        )}
         {destinations.map((destination) => {
           const crowd = getCrowdMetrics(destination)
           const levelClass = crowd.level.toLowerCase()
@@ -131,6 +190,21 @@ function MapPanel({ onSelect }) {
           ))}
         </div>
       </div>
+      {choosingOrigin && (
+        <div
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-3 z-[450] -translate-x-1/2 rounded-xl border border-[#e5e9e2] bg-white/95 px-4 py-2 text-center text-xs font-medium text-[#18332e] shadow-sm"
+        >
+          Click the map to set your starting point
+          <button
+            type="button"
+            className="pointer-events-auto ml-2 font-semibold text-[#478174] underline underline-offset-2"
+            onClick={onCancelOriginSelection}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       {tileError && (
         <div
           role="status"

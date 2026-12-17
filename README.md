@@ -8,6 +8,8 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 1: Basic responsive React app shell and Tailwind CSS configured.
 - Phase 2: Interactive Leaflet map with 18 Delhi landmarks and OpenStreetMap tiles.
 - Phase 3: Placeholder-derived crowd levels and a reusable travel-time estimate.
+- Routing prototype: optional browser location or a map-picked starting point,
+  with a road route from the public OSRM demo service.
 - Baseline load values are placeholders associated with Google Maps "Popular Times"
   observations; the observations and their collection date have not been verified.
 - Map colours are example levels from unverified inputs, not live occupancy.
@@ -40,7 +42,7 @@ Open the local address printed in the terminal, usually `http://localhost:5173`.
 - `npm run dev` starts the local development server.
 - `npm run build` checks and creates a production build in `dist`.
 - `npm run lint` checks the JavaScript code.
-- `npm test` tests crowd thresholds and travel-time calculations.
+- `npm test` tests crowd thresholds, travel-time calculations, and route parsing.
 
 The frontend uses React, Vite, Tailwind CSS, Leaflet, and React Leaflet. The map
 uses OpenStreetMap tiles and requires an internet connection. OpenStreetMap
@@ -66,6 +68,14 @@ guarantee.
 Estimated driving time uses the Haversine distance between two supplied
 coordinates, multiplied by an approximate Delhi traffic factor of 3 minutes
 per kilometre. A minimum of 5 minutes applies between distinct locations.
-This estimate is not route-aware and should not be treated as a navigation ETA.
+This helper is not route-aware and should not be treated as a navigation ETA.
+
+The route prototype can use browser location (with the visitor's permission) or
+a start point selected on the map. Selecting a destination then requests a
+driving route from `router.project-osrm.org`. The chosen start coordinates are
+sent to that public service when the route is requested; ChillSwitch does not
+save them. Route distance and duration are estimates from mapped roads, not
+live traffic or navigation instructions. The public OSRM demo is best-effort,
+may be unavailable, and is not a production service.
 
 Features will be added one phase at a time.

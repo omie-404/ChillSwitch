@@ -58,6 +58,10 @@
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
+.leaflet-container--choosing-origin {
+  cursor: crosshair;
+}
+
 .leaflet-tile {
   filter: saturate(0.85) brightness(1.02);
 }
