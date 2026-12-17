@@ -21,10 +21,29 @@
   height: 22px;
   border: 2px solid white;
   border-radius: 50%;
-  background: #0d7d8c;
   box-shadow: 0 2px 6px rgb(13 125 140 / 35%);
   cursor: pointer;
   transition: transform 150ms ease-out;
+}
+
+.destination-marker--green,
+.crowd-level--green {
+  background-color: #278466;
+}
+
+.destination-marker--yellow,
+.crowd-level--yellow {
+  background-color: #d59a22;
+}
+
+.destination-marker--orange,
+.crowd-level--orange {
+  background-color: #dd6b35;
+}
+
+.destination-marker--red,
+.crowd-level--red {
+  background-color: #c44545;
 }
 
 .destination-marker:hover {
@@ -76,6 +95,39 @@
   margin-top: 3px;
   color: #748078;
   font-size: 13px;
+}
+
+.destination-popup-crowd {
+  margin-top: 7px;
+  color: #526158;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.crowd-level-text {
+  font-weight: 700;
+}
+
+.crowd-level-text.crowd-level--green {
+  color: #278466;
+}
+
+.crowd-level-text.crowd-level--yellow {
+  color: #9a6a0a;
+}
+
+.crowd-level-text.crowd-level--orange {
+  color: #b94e1e;
+}
+
+.crowd-level-text.crowd-level--red {
+  color: #b52e35;
+}
+
+.destination-popup-note {
+  margin-top: 4px;
+  color: #829087;
+  font-size: 10px;
 }
 
 .leaflet-control-zoom {
