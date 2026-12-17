@@ -9,8 +9,9 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 2: Interactive Leaflet map with 18 Delhi landmarks and OpenStreetMap tiles.
 - Phase 3: Placeholder-derived crowd levels and a reusable travel-time estimate.
 - Phase 4 backend: Visitor check-in API deployed to AWS in `ap-south-1`.
-- The React interface is not yet connected to the check-in API; its map levels
-  remain examples from unverified baseline inputs.
+- Visitor check-ins are connected to the React interface. Recent reports can
+  update the selected destination; other map colors remain example baseline
+  data until enough recent reports agree.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Baseline load values are placeholders associated with Google Maps "Popular Times"
@@ -45,7 +46,8 @@ Open the local address printed in the terminal, usually `http://localhost:5173`.
 - `npm run dev` starts the local development server.
 - `npm run build` checks and creates a production build in `dist`.
 - `npm run lint` checks the JavaScript code.
-- `npm test` tests crowd thresholds, travel-time calculations, and route parsing.
+- `npm test` tests crowd thresholds, travel-time calculations, route parsing,
+  and the check-in API client.
 
 The frontend uses React, Vite, Tailwind CSS, Leaflet, and React Leaflet. The map
 uses OpenStreetMap tiles and requires an internet connection. OpenStreetMap
@@ -96,6 +98,14 @@ Sparse reports return `insufficient_reports`; tied reports return
 and anonymous reports can be inaccurate or manipulated. The API is unauthenticated
 and uses low request throttles; it is a hackathon prototype, not a production
 anti-abuse system.
+
+The React app loads reports only for the selected destination and lets visitors
+submit an optional crowd-level report. It shows when the latest report arrived,
+and explicitly says when there are not enough recent reports or the reports are
+mixed. The map uses a report-based color only for the selected destination
+when the API has a clear signal; all other marker colors are labeled as example
+baseline data. The API CORS settings allow the local Vite origins
+`http://localhost:5173` and `http://127.0.0.1:5173`.
 
 Endpoints:
 

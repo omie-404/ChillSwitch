@@ -12,6 +12,7 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import { destinations } from '../data/destinations'
+import { formatReportFreshness } from '../services/checkins'
 import { getCrowdMetrics } from '../utils/destinationMetrics'
 
 const destinationPositions = destinations.map(({ lat, lng }) => [lat, lng])
@@ -27,6 +28,34 @@ const destinationIcons = Object.fromEntries(
     }),
   ]),
 )
+
+function getCrowdReportNote(destinationId, reportSummary, reportStatus, now) {
+  if (!reportSummary || reportSummary.placeId !== destinationId) {
+    if (reportStatus === 'loading') {
+      return 'Loading recent reports · baseline is example data'
+    }
+
+    if (reportStatus === 'error') {
+      return 'Reports unavailable · baseline is example data'
+    }
+
+    return 'Baseline example only; not live occupancy'
+  }
+
+  if (reportSummary.crowdLevel) {
+    const freshness = formatReportFreshness(
+      reportSummary.latestReportAt,
+      now,
+    )
+    return `${reportSummary.reportCount} recent reports · ${freshness}`
+  }
+
+  if (reportSummary.signalStatus === 'mixed_reports') {
+    return `Recent reports are mixed (${reportSummary.reportCount} reports)`
+  }
+
+  return `Not enough recent reports (${reportSummary.reportCount} in ${reportSummary.windowMinutes} min)`
+}
 
 function MapSetup({ origin, route, choosingOrigin, onOriginSelect }) {
   const map = useMap()
@@ -74,6 +103,9 @@ function MapPanel({
   origin,
   route,
   choosingOrigin,
+  reportSummary,
+  reportStatus,
+  currentTime,
   onOriginSelect,
   onCancelOriginSelection,
 }) {
@@ -131,17 +163,27 @@ function MapPanel({
           />
         )}
         {destinations.map((destination) => {
-          const crowd = getCrowdMetrics(destination)
-          const levelClass = crowd.level.toLowerCase()
+          const exampleLevel = getCrowdMetrics(destination).level
+          const hasRecentSignal =
+            reportSummary?.placeId === destination.id &&
+            reportSummary.crowdLevel
+          const shownLevel = hasRecentSignal
+            ? reportSummary.crowdLevel
+            : exampleLevel
+          const levelClass = shownLevel.toLowerCase()
 
           return (
             <Marker
               key={destination.id}
               position={[destination.lat, destination.lng]}
-              title={`${destination.name}: example ${crowd.level} level`}
+              title={
+                hasRecentSignal
+                  ? `${destination.name}: recent crowd reports say ${shownLevel}`
+                  : `${destination.name}: example baseline ${exampleLevel} level`
+              }
               alt={destination.name}
               riseOnHover
-              icon={destinationIcons[crowd.level]}
+              icon={destinationIcons[shownLevel]}
               eventHandlers={{
                 click: () => handleMarkerClick(destination),
               }}
@@ -154,13 +196,20 @@ function MapPanel({
                     {destination.capacity.toLocaleString('en-IN')}
                   </p>
                   <p className="destination-popup-crowd">
-                    Example level ·{' '}
-                    <span className={`crowd-level-text crowd-level--${levelClass}`}>
-                      {crowd.level}
+                    {hasRecentSignal ? 'Recent reports · ' : 'Example baseline · '}
+                    <span
+                      className={`crowd-level-text crowd-level--${levelClass}`}
+                    >
+                      {shownLevel}
                     </span>
                   </p>
                   <p className="destination-popup-note">
-                    Uses unverified demo inputs; not live occupancy
+                    {getCrowdReportNote(
+                      destination.id,
+                      reportSummary,
+                      reportStatus,
+                      currentTime,
+                    )}
                   </p>
                 </div>
               </Popup>
@@ -172,8 +221,11 @@ function MapPanel({
         aria-label="Example crowd level colours"
         className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-xl border border-white/80 bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm"
       >
-        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
-          Example levels · not live
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
+          Example baseline colors
+        </p>
+        <p className="mb-1.5 max-w-48 text-[9px] leading-3 text-[#829087]">
+          Selected place changes only when recent reports are sufficient.
         </p>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {crowdLevels.map((level) => (

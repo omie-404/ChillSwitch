@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import MapPanel from './components/MapPanel'
+import {
+  formatReportFreshness,
+  getCrowdReportSummary,
+  submitCrowdReport,
+} from './services/checkins'
 import { fetchDrivingRoute } from './services/routing'
+
+const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
 
 function BrandMark() {
   return (
@@ -25,6 +32,7 @@ function RouteInspector({
   isLocating,
   onUseCurrentLocation,
   onChooseOrigin,
+  crowdReportPanel,
   onClearOrigin,
   onClearDestination,
   onRetryRoute,
@@ -114,6 +122,8 @@ function RouteInspector({
           </div>
         )}
 
+        {crowdReportPanel}
+
         {routeStatus === 'loading' && (
           <p role="status" className="text-sm text-[#526158]">
             Finding a driving route…
@@ -163,8 +173,134 @@ function RouteInspector({
   )
 }
 
+function CrowdReportPanel({
+  destination,
+  summary,
+  status,
+  error,
+  message,
+  selectedLevel,
+  isSubmitting,
+  currentTime,
+  onSelectLevel,
+  onSubmit,
+}) {
+  return (
+    <section
+      aria-label={`Crowd reports for ${destination.name}`}
+      className="space-y-4 border-t border-[#edf0eb] pt-4"
+    >
+      <div>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#75827a]">
+          Recent visitor reports
+        </p>
+        {status === 'loading' && (
+          <p role="status" className="mt-2 text-sm text-[#526158]">
+            Checking reports from the last hour…
+          </p>
+        )}
+        {status === 'error' && (
+          <p role="alert" className="mt-2 text-sm leading-5 text-[#8b3b2c]">
+            {error}
+          </p>
+        )}
+        {summary?.signalStatus === 'insufficient_reports' && (
+          <div className="mt-2 rounded-xl bg-[#f8faf6] px-3 py-3">
+            <p className="text-sm font-semibold text-[#18332e]">
+              Not enough recent reports
+            </p>
+            <p className="mt-1 text-xs leading-5 text-[#758078]">
+              {summary.reportCount} report
+              {summary.reportCount === 1 ? '' : 's'} in the last{' '}
+              {summary.windowMinutes} minutes. The map keeps its example
+              baseline color until there is a clear signal.
+            </p>
+          </div>
+        )}
+        {summary?.signalStatus === 'mixed_reports' && (
+          <div className="mt-2 rounded-xl bg-[#f8faf6] px-3 py-3">
+            <p className="text-sm font-semibold text-[#18332e]">
+              Recent reports are mixed
+            </p>
+            <p className="mt-1 text-xs leading-5 text-[#758078]">
+              {summary.reportCount} reports in the last{' '}
+              {summary.windowMinutes} minutes; no crowd level is shown.
+            </p>
+          </div>
+        )}
+        {(summary?.signalStatus === 'reported' ||
+          summary?.signalStatus === 'sampled') && (
+          <div className="mt-2 rounded-xl bg-[#f2f5ef] px-3 py-3">
+            <p className="text-sm font-semibold text-[#18332e]">
+              Recent reports suggest {summary.crowdLevel.toLowerCase()} crowds
+            </p>
+            <p className="mt-1 text-xs leading-5 text-[#758078]">
+              {summary.reportCount} reports ·{' '}
+              {formatReportFreshness(summary.latestReportAt, currentTime)}
+              {summary.reportsCapped
+                ? ' · based on a sample of recent reports'
+                : ''}
+              . Crowdsourced, not a measured visitor count.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <form className="space-y-3" onSubmit={onSubmit}>
+        <fieldset disabled={isSubmitting}>
+          <legend className="text-xs font-medium text-[#526158]">
+            How crowded does it feel right now?
+          </legend>
+          <div className="mt-2 grid grid-cols-4 gap-2">
+            {crowdLevels.map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={selectedLevel === level}
+                onClick={() => onSelectLevel(level)}
+                className={`rounded-lg border px-1 py-2 text-[11px] font-semibold transition ${
+                  selectedLevel === level
+                    ? 'border-[#163d38] bg-[#edf4ec] text-[#163d38]'
+                    : 'border-[#dfe6dc] bg-white text-[#526158] hover:bg-[#f8faf6]'
+                }`}
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="w-full rounded-xl border border-[#dfe6dc] bg-white px-4 py-2.5 text-sm font-semibold text-[#18332e] transition hover:bg-[#f5f7f2] disabled:cursor-wait disabled:opacity-60"
+        >
+          {isSubmitting ? 'Sending report…' : 'Submit crowd report'}
+        </button>
+        {message && (
+          <p role="status" className="text-xs leading-5 text-[#36745f]">
+            {message}
+          </p>
+        )}
+        <p className="text-[11px] leading-5 text-[#758078]">
+          Optional and anonymous: we save the place, crowd level, and time, not
+          your name or location. Reports are estimates from visitors.
+        </p>
+      </form>
+    </section>
+  )
+}
+
 function App() {
   const [selected, setSelected] = useState(null)
+  const selectedDestinationId = useRef(null)
+  const [reportSummary, setReportSummary] = useState(null)
+  const [reportStatus, setReportStatus] = useState('idle')
+  const [reportError, setReportError] = useState('')
+  const [reportMessage, setReportMessage] = useState('')
+  const [selectedCrowdLevel, setSelectedCrowdLevel] = useState('Yellow')
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false)
+  const [reportRefreshCount, setReportRefreshCount] = useState(0)
+  const [currentTime, setCurrentTime] = useState(0)
   const [origin, setOrigin] = useState(null)
   const [route, setRoute] = useState(null)
   const [routeStatus, setRouteStatus] = useState('idle')
@@ -172,6 +308,49 @@ function App() {
   const [isLocating, setIsLocating] = useState(false)
   const [choosingOrigin, setChoosingOrigin] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
+
+  useEffect(() => {
+    if (!selected) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    async function loadReports() {
+      try {
+        const summary = await getCrowdReportSummary(
+          selected.id,
+          controller.signal,
+        )
+        setReportSummary(summary)
+        setReportStatus('success')
+        setCurrentTime(Date.now())
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return
+        }
+
+        setReportError(
+          error instanceof TypeError
+            ? 'Could not reach the check-in service. Check your connection.'
+            : error.message,
+        )
+        setReportStatus('error')
+      }
+    }
+
+    loadReports()
+
+    return () => controller.abort()
+  }, [selected, reportRefreshCount])
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setCurrentTime(Date.now())
+    }, 60_000)
+
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   useEffect(() => {
     if (!origin || !selected) {
@@ -209,7 +388,13 @@ function App() {
   }, [origin, selected, retryCount])
 
   function handleSelectDestination(destination) {
+    selectedDestinationId.current = destination.id
     setSelected(destination)
+    setReportSummary(null)
+    setReportStatus('loading')
+    setReportError('')
+    setReportMessage('')
+    setReportRefreshCount((count) => count + 1)
     setRoute(null)
     setRouteError('')
 
@@ -220,6 +405,44 @@ function App() {
     }
 
     setRouteStatus('idle')
+  }
+
+  async function handleSubmitReport(event) {
+    event.preventDefault()
+
+    if (!selected || isSubmittingReport) {
+      return
+    }
+
+    const destinationId = selected.id
+    const crowdLevel = selectedCrowdLevel
+    setIsSubmittingReport(true)
+    setReportError('')
+    setReportMessage('')
+
+    try {
+      await submitCrowdReport(destinationId, crowdLevel)
+      if (selectedDestinationId.current !== destinationId) {
+        return
+      }
+
+      setReportMessage('Thanks — your report was submitted.')
+      setReportSummary(null)
+      setReportStatus('loading')
+      setReportRefreshCount((count) => count + 1)
+    } catch (error) {
+      if (selectedDestinationId.current !== destinationId) {
+        return
+      }
+
+      setReportError(
+        error instanceof TypeError
+          ? 'Could not reach the check-in service. Check your connection and try again.'
+          : error.message,
+      )
+    } finally {
+      setIsSubmittingReport(false)
+    }
   }
 
   function handleSetOrigin(nextOrigin) {
@@ -306,6 +529,9 @@ function App() {
             origin={origin}
             route={route}
             choosingOrigin={choosingOrigin}
+            reportSummary={reportSummary}
+            reportStatus={reportStatus}
+            currentTime={currentTime}
             onOriginSelect={handleSetOrigin}
             onCancelOriginSelection={() => setChoosingOrigin(false)}
           />
@@ -318,6 +544,22 @@ function App() {
             isLocating={isLocating}
             onUseCurrentLocation={handleUseCurrentLocation}
             onChooseOrigin={handleChooseOrigin}
+            crowdReportPanel={
+              selected && (
+                <CrowdReportPanel
+                  destination={selected}
+                  summary={reportSummary}
+                  status={reportStatus}
+                  error={reportError}
+                  message={reportMessage}
+                  selectedLevel={selectedCrowdLevel}
+                  isSubmitting={isSubmittingReport}
+                  currentTime={currentTime}
+                  onSelectLevel={setSelectedCrowdLevel}
+                  onSubmit={handleSubmitReport}
+                />
+              )
+            }
             onClearOrigin={() => {
               setOrigin(null)
               setRoute(null)
@@ -325,7 +567,12 @@ function App() {
               setRouteStatus('idle')
             }}
             onClearDestination={() => {
+              selectedDestinationId.current = null
               setSelected(null)
+              setReportSummary(null)
+              setReportStatus('idle')
+              setReportError('')
+              setReportMessage('')
               setRoute(null)
               setRouteError('')
               setRouteStatus('idle')
