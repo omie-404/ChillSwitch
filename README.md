@@ -28,10 +28,10 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
   existing `CheckIns` table. Both routes are deployed on the existing API.
   Recommendation crowd values remain user-provided estimates, not live
   occupancy measurements.
-- Weather pipeline: local implementation is tested, but the hourly AWS
-  schedule has not been deployed. It fetches an Open-Meteo forecast and applies
-  a rain-at-arrival hard gate to outdoor destinations; it does not change crowd
-  estimates.
+- Weather pipeline: deployed to AWS in `ap-south-1` with hourly EventBridge
+  Scheduler sync (`chillswitch-weather-hourly`). It fetches an Open-Meteo
+  forecast and applies a rain-at-arrival hard gate to outdoor destinations; it
+  does not change crowd estimates.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Previous baseline load values are placeholders associated with Google Maps
@@ -224,7 +224,7 @@ The weather panel shows current conditions, the last successful sync time, and
 Open-Meteo attribution. While the app is open, it refreshes `/state` every five
 minutes and reloads recommendations when a newer weather snapshot is available.
 
-**AWS deployment is pending approval.** The opt-in deployment command is:
+**Deployed to AWS in `ap-south-1`.** The opt-in deployment command is:
 
 ```powershell
 .\backend\deploy.ps1 -IncludeWeatherPipeline
@@ -232,7 +232,9 @@ minutes and reloads recommendations when a newer weather snapshot is available.
 
 It reuses the existing Lambda and table, updates the Lambda timeout to 15
 seconds for the weather fetch, and creates one hourly EventBridge Scheduler
-schedule plus a narrowly scoped IAM role that can invoke that Lambda. The
+schedule (`chillswitch-weather-hourly`) plus a narrowly scoped IAM role
+(`ChillSwitchWeatherSchedulerRole`) that can invoke that Lambda. The role
+trust policy scopes `aws:SourceArn` to `schedule-group/default`. The
 Lambda writes to the existing table; no new API, Lambda, or DynamoDB table is
 created. Open-Meteo does not charge for this use. At one sync per hour, the
 estimated incremental AWS cost is under US$0.01 per month at demo scale, before
