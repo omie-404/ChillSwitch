@@ -2,6 +2,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $profile = 'chillswitch'
+$functionName = 'chillswitch-checkins'
+$roleName = 'ChillSwitchCheckInsExecutionRole'
+$policyName = 'ChillSwitchCheckInsRuntimePolicy'
+$tableName = 'CheckIns'
 $statePath = Join-Path $PSScriptRoot 'deployment-info.json'
 $awsPath = Join-Path $env:LOCALAPPDATA 'Programs\Amazon\AWSCLIV2\aws.exe'
 
@@ -100,7 +104,7 @@ foreach ($permission in $permissions) {
 
   Invoke-Aws @(
     'lambda', 'remove-permission',
-    '--function-name', 'chillswitch-checkins',
+    '--function-name', $functionName,
     '--statement-id', $permission.StatementId,
     '--profile', $profile,
     '--region', $state.Region
@@ -109,10 +113,48 @@ foreach ($permission in $permissions) {
   $state.$($permission.StateProperty) = $false
 }
 
+$tableArn = "arn:aws:dynamodb:$($state.Region):${identity}:table/$tableName"
+$logsArn = "arn:aws:logs:$($state.Region):${identity}:log-group:/aws/lambda/${functionName}:*"
+$runtimePolicy = @{
+  Version = '2012-10-17'
+  Statement = @(
+    @{
+      Effect = 'Allow'
+      Action = @('dynamodb:PutItem', 'dynamodb:Query')
+      Resource = $tableArn
+    },
+    @{
+      Effect = 'Allow'
+      Action = @('logs:CreateLogStream', 'logs:PutLogEvents')
+      Resource = $logsArn
+    }
+  )
+}
+$policyPath = Join-Path $env:TEMP (
+  'chillswitch-runtime-policy-' + [guid]::NewGuid().ToString('N') + '.json'
+)
+$policyJson = $runtimePolicy | ConvertTo-Json -Depth 8 -Compress
+$encoding = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($policyPath, $policyJson, $encoding)
+
+try {
+  Invoke-Aws @(
+    'iam', 'put-role-policy',
+    '--role-name', $roleName,
+    '--policy-name', $policyName,
+    '--policy-document', "file://$policyPath",
+    '--profile', $profile
+  ) | Out-Null
+} finally {
+  if (Test-Path $policyPath) {
+    Remove-Item -LiteralPath $policyPath -Force
+  }
+}
+
 $state.RecommendRouteCreated = $false
 $state.StateRouteCreated = $false
 $state | ConvertTo-Json -Depth 8 |
   Set-Content -Path $statePath -Encoding utf8
 
-Write-Output 'Kept the shared API, Lambda, CheckIns table, IAM role, and logs so visitor check-ins remain available.'
+Write-Output 'Removed GetItem permission and kept the shared API, Lambda, CheckIns table, IAM role, logs, and Lambda concurrency cap so visitor check-ins remain available.'
 Write-Output 'The Lambda package remains deployed; remove these routes to disable public recommendation/state access.'

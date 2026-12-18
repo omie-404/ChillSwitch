@@ -5,6 +5,7 @@ $profile = 'chillswitch'
 $region = 'ap-south-1'
 $tableName = 'CheckIns'
 $functionName = 'chillswitch-checkins'
+$reservedConcurrency = 5
 $apiName = 'chillswitch-checkins-api'
 $roleName = 'ChillSwitchCheckInsExecutionRole'
 $policyName = 'ChillSwitchCheckInsRuntimePolicy'
@@ -493,6 +494,15 @@ Invoke-Aws @(
   '--function-name', $functionName,
   '--handler', 'backend/handler.handler',
   '--environment', $lambdaConfigurationFile,
+  '--profile', $profile,
+  '--region', $region,
+  '--output', 'json'
+) | Out-Null
+
+Invoke-Aws @(
+  'lambda', 'put-function-concurrency',
+  '--function-name', $functionName,
+  '--reserved-concurrent-executions', "$reservedConcurrency",
   '--profile', $profile,
   '--region', $region,
   '--output', 'json'

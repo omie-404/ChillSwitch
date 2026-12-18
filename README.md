@@ -171,10 +171,11 @@ These routes and Lambda packaging changes are currently local code only. The
 deployed API still exposes its existing check-in routes until the user approves
 an AWS deployment group. Deploying later will update the existing Lambda and
 HTTP API, grant that Lambda `GetItem` on the existing table, and add two
-throttled routes; it will not create another API or table. The backend rollback
-script removes only the recommendation/state routes and their invoke
-permissions, leaving the shared check-in API, Lambda, table, role, and logs in
-place.
+throttled routes. It also caps the shared Lambda at five concurrent executions.
+It will not create another API, Lambda, or table. The backend rollback script
+removes only the recommendation/state routes and their invoke permissions,
+removes the added `GetItem` grant, and leaves the shared check-in API, Lambda,
+table, role, logs, and Lambda concurrency cap in place.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,
