@@ -120,6 +120,8 @@ export const destinations = [
     visitingHours: {
       status: 'verified',
       hours: 'Visitor entry Tuesday to Sunday, 10:00 AM to 6:30 PM',
+      opensAt: '10:00 AM',
+      closesAt: '6:30 PM',
       daysOpen: 'Tuesday to Sunday',
       closedDays: ['Monday'],
       lastEntry: '6:30 PM',
@@ -331,6 +333,8 @@ export const destinations = [
     visitingHours: {
       status: 'verified',
       hours: '10:00 AM to 6:00 PM',
+      opensAt: '10:00 AM',
+      closesAt: '6:00 PM',
       daysOpen: 'Tuesday to Sunday',
       closedDays: ['Monday', 'National holidays'],
       lastEntry: null,

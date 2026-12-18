@@ -17,6 +17,9 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 6 map integration: all 18 markers use the deterministic crowd engine
   with user-provided 24-hour profiles; the selected destination also blends its
   recent visitor reports when loaded.
+- Phase 7: Pure JavaScript suitability checks support arrival time, verified
+  opening hours, last entry, weekday closures, daylight requirements, and visit
+  intent. Unknown hours and daylight requirements remain explicitly unknown.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Previous baseline load values are placeholders associated with Google Maps
@@ -94,6 +97,26 @@ Yellow (25-49), Orange (50-74), and Red (75-100). Confidence reflects recent
 report volume and agreement; profile-only estimates have low confidence.
 Results and explanations are deterministic for the same inputs. The engine
 estimates conditions; it does not calculate a measured visitor count.
+
+## Phase 7 suitability checks
+
+`src/engine/suitability.js` evaluates a destination at its estimated arrival
+time. Call `getArrivalTime(departureTime, routeMinutes)` with a route duration
+when one is available; schedule checks use Delhi local time. Only
+operator-verified schedules with structured opening and closing times can
+produce open, not-open-yet, or closed decisions. Unverified or tourism-listed
+hours are flagged as "Hours not verified" and never treated as proof that a
+place is open or closed. Known weekday closures and last-entry times are hard
+gates. A listed public-holiday closure is disclosed as a limitation because a
+verified holiday calendar is not yet available.
+
+SunCalc calculates local sunrise and sunset without a network request. A
+sunlight hard gate applies only when a destination explicitly has
+`daylightRequirement: 'required'`; missing daylight metadata stays unknown
+instead of being guessed. Category fit is a transparent score based on the
+selected intent, with mappings and numeric weights in
+`src/config/weights.js`. Phase 7 is engine-only; the current map UI does not yet
+present suitability results.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,

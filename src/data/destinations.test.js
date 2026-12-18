@@ -46,10 +46,14 @@ test('operator-verified schedules include the published closure and entry times'
   )
 
   assert.equal(akshardham.visitingHours.status, 'verified')
+  assert.equal(akshardham.visitingHours.opensAt, '10:00 AM')
+  assert.equal(akshardham.visitingHours.closesAt, '6:30 PM')
   assert.equal(akshardham.visitingHours.lastEntry, '6:30 PM')
   assert.deepEqual(akshardham.visitingHours.closedDays, ['Monday'])
 
   assert.equal(nationalMuseum.visitingHours.status, 'verified')
+  assert.equal(nationalMuseum.visitingHours.opensAt, '10:00 AM')
+  assert.equal(nationalMuseum.visitingHours.closesAt, '6:00 PM')
   assert.equal(nationalMuseum.visitingHours.hours, '10:00 AM to 6:00 PM')
   assert.deepEqual(nationalMuseum.visitingHours.closedDays, [
     'Monday',

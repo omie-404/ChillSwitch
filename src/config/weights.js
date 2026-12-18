@@ -28,3 +28,20 @@ export const crowdConfidenceThresholds = {
   agreementForMedium: 0.5,
   agreementForHigh: 0.7,
 }
+
+export const suitabilityWeights = {
+  categoryFit: 1,
+}
+
+export const categoryFitScores = {
+  match: 100,
+  neutral: 40,
+  noIntent: 50,
+}
+
+export const intentCategories = {
+  peaceful: ['Park', 'Memorial'],
+  historical: ['Heritage', 'Monument', 'Memorial', 'Museum'],
+  shopping: ['Market', 'Urban'],
+  evening: ['Monument', 'Urban', 'Market', 'Park'],
+}
