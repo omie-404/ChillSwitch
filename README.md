@@ -12,6 +12,8 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 5: All 18 destinations have visiting-hours provenance and a checked
   source URL. Verified, government-tourism-listed, unverified, and
   area-with-varying-hours records are distinguished.
+- Phase 6: Pure JavaScript crowd estimator implemented and tested. It combines
+  an estimated profile score with optional visitor reports and external signals.
 - Visitor check-ins are connected to the React interface. Recent reports can
   update the selected destination; other map colors remain example baseline
   data until enough recent reports agree.
@@ -67,6 +69,24 @@ an occupancy percentage.
 The reference capacities are static values in `src/data/destinations.js`.
 Changing a capacity changes the example level produced by the demo calculation;
 verify its source before treating it as factual.
+
+The Phase 6 crowd engine is in `src/engine/crowd.js`; numeric weights,
+crowd-level score mappings, and confidence thresholds are in
+`src/config/weights.js`. It accepts an estimated demand-profile score from 0 to
+100, the existing visitor-report summary when available, and an optional
+external-signal score. Its initial profile/reports/external weights are
+60%/30%/10%. If an input is missing, the remaining weights are normalized so a
+missing signal is not treated as zero. These are initial demo weights, not
+validated prediction parameters. Report levels are mapped to score-band
+midpoints; confidence reflects recent report volume and agreement, while an
+estimated profile by itself always produces low confidence. Results and
+explanations are deterministic for the same inputs.
+
+The engine is not yet connected to the React map, and there is not yet a
+verified or per-hour demand-profile dataset for all 18 destinations. Existing
+map colors remain the separate example baseline calculation until later UI and
+profile work connects these inputs. The engine estimates conditions; it does
+not calculate a measured visitor count.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,
