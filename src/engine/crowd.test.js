@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { crowdWeights } from '../config/weights.js'
-import { estimateCrowd } from './crowd.js'
+import { crowdScoreThresholds, crowdWeights } from '../config/weights.js'
+import { estimateCrowd, getCrowdLevel } from './crowd.js'
 
 test('initial crowd weights add up to one', () => {
   const totalWeight = Object.values(crowdWeights).reduce(
@@ -10,6 +10,16 @@ test('initial crowd weights add up to one', () => {
   )
 
   assert.ok(Math.abs(totalWeight - 1) < Number.EPSILON)
+})
+
+test('maps estimated scores to the configured crowd levels', () => {
+  assert.equal(getCrowdLevel(0), 'Green')
+  assert.equal(getCrowdLevel(crowdScoreThresholds.yellow - 1), 'Green')
+  assert.equal(getCrowdLevel(crowdScoreThresholds.yellow), 'Yellow')
+  assert.equal(getCrowdLevel(crowdScoreThresholds.orange), 'Orange')
+  assert.equal(getCrowdLevel(crowdScoreThresholds.red), 'Red')
+  assert.equal(getCrowdLevel(100), 'Red')
+  assert.throws(() => getCrowdLevel(101), { name: 'RangeError' })
 })
 
 test('uses the estimated profile alone when no supporting signals exist', () => {

@@ -16,6 +16,12 @@ export const crowdScoreLimits = {
   maximum: 100,
 }
 
+export const crowdScoreThresholds = {
+  yellow: 25,
+  orange: 50,
+  red: 75,
+}
+
 export const crowdConfidenceThresholds = {
   minimumReportsForMedium: 3,
   minimumReportsForHigh: 10,

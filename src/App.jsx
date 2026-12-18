@@ -531,6 +531,7 @@ function App() {
             choosingOrigin={choosingOrigin}
             reportSummary={reportSummary}
             reportStatus={reportStatus}
+            selectedDestinationId={selected?.id}
             currentTime={currentTime}
             onOriginSelect={handleSetOrigin}
             onCancelOriginSelection={() => setChoosingOrigin(false)}

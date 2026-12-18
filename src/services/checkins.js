@@ -30,10 +30,23 @@ async function requestJson(url, options) {
 }
 
 function isValidSummary(summary, placeId) {
+  const countsAreValid =
+    summary?.counts &&
+    typeof summary.counts === 'object' &&
+    Object.keys(summary.counts).length === crowdLevels.length &&
+    crowdLevels.every(
+      (level) =>
+        Number.isInteger(summary.counts[level]) && summary.counts[level] >= 0,
+    ) &&
+    crowdLevels.reduce((total, level) => total + summary.counts[level], 0) ===
+      summary.reportCount
+
   return (
     summary?.placeId === placeId &&
     Number.isInteger(summary.reportCount) &&
     summary.reportCount >= 0 &&
+    typeof summary.reportsCapped === 'boolean' &&
+    countsAreValid &&
     Number.isInteger(summary.windowMinutes) &&
     summary.windowMinutes > 0 &&
     reportStatuses.includes(summary.signalStatus) &&

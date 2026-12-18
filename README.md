@@ -14,16 +14,17 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
   area-with-varying-hours records are distinguished.
 - Phase 6: Pure JavaScript crowd estimator implemented and tested. It combines
   an estimated profile score with optional visitor reports and external signals.
-- Visitor check-ins are connected to the React interface. Recent reports can
-  update the selected destination; other map colors remain example baseline
-  data until enough recent reports agree.
+- Phase 6 map integration: all 18 markers use the deterministic crowd engine.
+  The selected destination also blends its recent visitor reports when loaded.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Baseline load values are placeholders associated with Google Maps "Popular Times"
   observations; the observations and their collection date have not been verified.
-- Map colours are example levels from unverified inputs, not live occupancy.
+- Map colours are engine-derived estimates from unverified profile inputs and,
+  for the selected place, recent reports; they are not live occupancy.
 - OpenStreetMap requires visible attribution; the map credits OpenStreetMap contributors.
-- Crowd information will be clearly identified as simulated unless verified as real-world information.
+- Crowd information is labeled as an estimate, visitor report, or simulation;
+  it is not presented as a verified headcount.
 
 ## Requirements
 
@@ -62,31 +63,34 @@ project reference dataset. The baseline load values are placeholders associated
 with Google Maps "Popular Times" observations; no per-destination observation
 records or collection date have been verified. Google describes Popular Times
 as relative popularity for a place, not a count of visitors. Therefore the
-current map levels are examples from placeholder inputs, not measured crowd
+current map levels are estimates from placeholder profile inputs, optionally
+blended with recent reports for the selected place; they are not measured crowd
 levels or occupancy. The internal percentage calculation is not displayed as
-an occupancy percentage.
+an occupancy percentage. Verified per-hour demand profiles are not available,
+so these scores do not represent time-specific forecasts.
 
 The reference capacities are static values in `src/data/destinations.js`.
-Changing a capacity changes the example level produced by the demo calculation;
-verify its source before treating it as factual.
+Changing a capacity changes the illustrative profile score and resulting map
+estimate; verify its source before treating it as factual.
 
 The Phase 6 crowd engine is in `src/engine/crowd.js`; numeric weights,
-crowd-level score mappings, and confidence thresholds are in
-`src/config/weights.js`. It accepts an estimated demand-profile score from 0 to
-100, the existing visitor-report summary when available, and an optional
-external-signal score. Its initial profile/reports/external weights are
-60%/30%/10%. If an input is missing, the remaining weights are normalized so a
-missing signal is not treated as zero. These are initial demo weights, not
-validated prediction parameters. Report levels are mapped to score-band
-midpoints; confidence reflects recent report volume and agreement, while an
-estimated profile by itself always produces low confidence. Results and
-explanations are deterministic for the same inputs.
+crowd-level score mappings, score thresholds, and confidence thresholds are in
+`src/config/weights.js`. Each map marker uses the destination's existing
+baseline load-to-capacity ratio as an illustrative profile score from 0 to 100.
+This is not a verified historical profile or a measured occupancy percentage.
+When a destination is selected, its existing visitor-report summary is blended
+into that place's estimate; visitor reports are not fetched for all 18 places.
+The map popup shows the estimated index, confidence, contributing inputs, and
+report freshness or availability.
 
-The engine is not yet connected to the React map, and there is not yet a
-verified or per-hour demand-profile dataset for all 18 destinations. Existing
-map colors remain the separate example baseline calculation until later UI and
-profile work connects these inputs. The engine estimates conditions; it does
-not calculate a measured visitor count.
+The initial profile/reports/external weights are 60%/30%/10%. If an input is
+missing, the remaining weights are normalized so a missing signal is not
+treated as zero. These are demo weights, not validated prediction parameters.
+Report levels are mapped to score-band midpoints. Scores map to Green (0-24),
+Yellow (25-49), Orange (50-74), and Red (75-100). Confidence reflects recent
+report volume and agreement; profile-only estimates have low confidence.
+Results and explanations are deterministic for the same inputs. The engine
+estimates conditions; it does not calculate a measured visitor count.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,

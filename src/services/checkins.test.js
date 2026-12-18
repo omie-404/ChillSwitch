@@ -23,6 +23,8 @@ test('loads a summary for the selected destination', async () => {
         placeId: 'red-fort',
         windowMinutes: 60,
         reportCount: 0,
+        reportsCapped: false,
+        counts: { Green: 0, Yellow: 0, Orange: 0, Red: 0 },
         signalStatus: 'insufficient_reports',
         crowdLevel: null,
         latestReportAt: null,
@@ -39,6 +41,30 @@ test('loads a summary for the selected destination', async () => {
     )
     assert.equal(requestOptions.method, undefined)
     assert.equal(summary.signalStatus, 'insufficient_reports')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('rejects report counts that do not match the summary total', async () => {
+  const originalFetch = globalThis.fetch
+
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      placeId: 'red-fort',
+      windowMinutes: 60,
+      reportCount: 1,
+      reportsCapped: false,
+      counts: { Green: 0, Yellow: 0, Orange: 0, Red: 0 },
+      signalStatus: 'insufficient_reports',
+      crowdLevel: null,
+      latestReportAt: null,
+    }),
+  })
+
+  try {
+    await assert.rejects(getCrowdReportSummary('red-fort'), /invalid summary/)
   } finally {
     globalThis.fetch = originalFetch
   }

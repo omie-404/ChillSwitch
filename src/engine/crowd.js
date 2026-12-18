@@ -2,6 +2,7 @@ import {
   crowdConfidenceThresholds,
   crowdLevelScores,
   crowdScoreLimits,
+  crowdScoreThresholds,
   crowdWeights,
 } from '../config/weights.js'
 
@@ -108,6 +109,24 @@ function getReportConfidence(reportSummary, hasExternalSignal) {
     level: 'low',
     reason: 'Recent visitor reports do not show clear agreement.',
   }
+}
+
+export function getCrowdLevel(score) {
+  validateScore(score, 'score')
+
+  if (score >= crowdScoreThresholds.red) {
+    return 'Red'
+  }
+
+  if (score >= crowdScoreThresholds.orange) {
+    return 'Orange'
+  }
+
+  if (score >= crowdScoreThresholds.yellow) {
+    return 'Yellow'
+  }
+
+  return 'Green'
 }
 
 export function estimateCrowd({
