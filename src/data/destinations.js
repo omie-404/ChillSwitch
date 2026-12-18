@@ -10,7 +10,17 @@ export const destinations = [
     lng: 77.241,
     baseLoad: 18000,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'unverified',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://asi.nic.in/pages/Monuments',
+      checkedAt: '2026-12-19',
+      notes:
+        'The current ASI page identifies the monument authority but does not publish a directly verifiable current schedule for this site.',
+    },
   },
   {
     id: 'qutub-minar',
@@ -21,7 +31,17 @@ export const destinations = [
     lng: 77.1855,
     baseLoad: 5000,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'source_listed',
+      hours: 'Sunrise to 8:00 PM',
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://www.delhitourism.gov.in/tourist_place/qutab_minar.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Listed by Delhi Tourism. The page does not show when this schedule was last updated; confirm with ASI before treating it as current.',
+    },
   },
   {
     id: 'humayuns-tomb',
@@ -32,7 +52,18 @@ export const destinations = [
     lng: 77.2507,
     baseLoad: 7000,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'source_listed',
+      hours: 'Sunrise to 7:30 PM',
+      daysOpen: 'All days',
+      closedDays: [],
+      lastEntry: null,
+      sourceUrl:
+        'https://www.delhitourism.gov.in/dt/explore_the_city/humayuns_tomb.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Listed by Delhi Tourism. The page does not show when this schedule was last updated; confirm with the site operator before treating it as current.',
+    },
   },
   {
     id: 'india-gate',
@@ -43,7 +74,18 @@ export const destinations = [
     lng: 77.2295,
     baseLoad: 25000,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'source_listed',
+      hours: '24 hours; some areas are not accessible after dark',
+      daysOpen: 'Daily',
+      closedDays: [],
+      lastEntry: null,
+      sourceUrl:
+        'https://www.delhitourism.gov.in/dt/explore_the_city/india_gate.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Delhi Tourism listing for the public area, not every lawn, event space, or nearby facility. The page does not show when this schedule was last updated.',
+    },
   },
   {
     id: 'lotus-temple',
@@ -54,7 +96,17 @@ export const destinations = [
     lng: 77.2588,
     baseLoad: 8000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'source_listed',
+      hours: '9:00 AM to 5:30 PM',
+      daysOpen: 'Tuesday to Sunday',
+      closedDays: ['Monday'],
+      lastEntry: null,
+      sourceUrl: 'https://www.delhitourism.gov.in/tourist_place/bahai_temple.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Listed by Delhi Tourism. The page does not show when this schedule was last updated; confirm the seasonal schedule with the operator.',
+    },
   },
   {
     id: 'akshardham',
@@ -65,7 +117,17 @@ export const destinations = [
     lng: 77.2773,
     baseLoad: 30000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'verified',
+      hours: 'Visitor entry Tuesday to Sunday, 10:00 AM to 6:30 PM',
+      daysOpen: 'Tuesday to Sunday',
+      closedDays: ['Monday'],
+      lastEntry: '6:30 PM',
+      sourceUrl: 'https://akshardham.com/visitor-info#timings',
+      checkedAt: '2026-12-19',
+      notes:
+        'Checked on the official operator page. Exhibitions, ticket windows, and shows have separate timings.',
+    },
   },
   {
     id: 'jama-masjid',
@@ -76,7 +138,18 @@ export const destinations = [
     lng: 77.2334,
     baseLoad: 6000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'source_listed',
+      hours:
+        'Tourist access: Indian visitors 11:00 AM to sunset; foreign visitors 8:00 AM to sunset',
+      daysOpen: 'All days of the week',
+      closedDays: [],
+      lastEntry: null,
+      sourceUrl: 'https://www.delhitourism.gov.in/tourist_place/jama_masjid.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Delhi Tourism listing distinguishes visitor groups and notes prayer-related access limits after sunset. The page does not show when this schedule was last updated; confirm with mosque authorities.',
+    },
   },
   {
     id: 'bangla-sahib',
@@ -87,7 +160,17 @@ export const destinations = [
     lng: 77.209,
     baseLoad: 7000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'unverified',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://dsgmc.in/',
+      checkedAt: '2026-12-19',
+      notes:
+        'The management committee source checked did not publish a current visitor schedule for this gurdwara. Do not rely on third-party domains for its hours.',
+    },
   },
   {
     id: 'jantar-mantar',
@@ -98,7 +181,17 @@ export const destinations = [
     lng: 77.2167,
     baseLoad: 2000,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'source_listed',
+      hours: 'Sunrise to sunset',
+      daysOpen: 'All days',
+      closedDays: [],
+      lastEntry: null,
+      sourceUrl: 'https://www.delhitourism.gov.in/tourist_place/jantar_mantar.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Listed by Delhi Tourism. The page does not show when this schedule was last updated; confirm with ASI before treating it as current.',
+    },
   },
   {
     id: 'raj-ghat',
@@ -109,7 +202,17 @@ export const destinations = [
     lng: 77.2495,
     baseLoad: 4000,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'unverified',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://rajghat.gov.in/',
+      checkedAt: '2026-12-19',
+      notes:
+        'The Government of India committee site checked did not provide a current visitor schedule.',
+    },
   },
   {
     id: 'lodhi-gardens',
@@ -120,7 +223,17 @@ export const destinations = [
     lng: 77.2197,
     baseLoad: 6000,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'unverified',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://www.delhitourism.gov.in/entertainment/lodhi_garden.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'The Delhi Tourism page checked did not state current hours, closure days, or last entry.',
+    },
   },
   {
     id: 'hauz-khas',
@@ -131,7 +244,17 @@ export const destinations = [
     lng: 77.2001,
     baseLoad: 5000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'varies',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://dda.gov.in/',
+      checkedAt: '2026-12-19',
+      notes:
+        'The village is a district, not one venue. The fort/park, shops, restaurants, and other premises have separate schedules.',
+    },
   },
   {
     id: 'chandni-chowk',
@@ -142,7 +265,17 @@ export const destinations = [
     lng: 77.23,
     baseLoad: 25000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'varies',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://traffic.delhipolice.gov.in/',
+      checkedAt: '2026-12-19',
+      notes:
+        'The market area has no single operator schedule; shops, religious sites, and traffic restrictions have separate timings.',
+    },
   },
   {
     id: 'connaught-place',
@@ -153,7 +286,17 @@ export const destinations = [
     lng: 77.2167,
     baseLoad: 15000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'varies',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://ndmc.gov.in/',
+      checkedAt: '2026-12-19',
+      notes:
+        'Connaught Place is a district, not one venue. Shops, restaurants, offices, and public areas have separate schedules.',
+    },
   },
   {
     id: 'dilli-haat',
@@ -164,7 +307,17 @@ export const destinations = [
     lng: 77.2053,
     baseLoad: 4000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'unverified',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl: 'https://www.delhitourism.gov.in/tourist_place/dilli_haat.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'The Delhi Tourism page checked did not state current hours for the INA site. Other Dilli Haat locations have separate operators and schedules.',
+    },
   },
   {
     id: 'national-museum',
@@ -175,7 +328,17 @@ export const destinations = [
     lng: 77.2191,
     baseLoad: 3000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'verified',
+      hours: '10:00 AM to 6:00 PM',
+      daysOpen: 'Tuesday to Sunday',
+      closedDays: ['Monday', 'National holidays'],
+      lastEntry: null,
+      sourceUrl: 'https://nationalmuseumindia.gov.in/en',
+      checkedAt: '2026-12-19',
+      notes:
+        'Hours are published on the official National Museum website. The page does not show when this schedule was last updated; check the official holiday calendar before a visit.',
+    },
   },
   {
     id: 'garden-five-senses',
@@ -186,7 +349,18 @@ export const destinations = [
     lng: 77.1936,
     baseLoad: 2500,
     weatherSensitive: true,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'source_listed',
+      hours: null,
+      daysOpen: 'Daily',
+      closedDays: [],
+      lastEntry: null,
+      sourceUrl:
+        'https://www.delhitourism.gov.in/tourist_place/garden_of_five_senses.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Delhi Tourism lists the garden as open daily but does not state clock hours. Confirm hours with the operator before using an open/closed rule.',
+    },
   },
   {
     id: 'rail-museum',
@@ -197,6 +371,17 @@ export const destinations = [
     lng: 77.1779,
     baseLoad: 2000,
     weatherSensitive: false,
-    visitingHours: { status: 'unverified', sourceUrl: null },
+    visitingHours: {
+      status: 'unverified',
+      hours: null,
+      daysOpen: null,
+      closedDays: null,
+      lastEntry: null,
+      sourceUrl:
+        'https://www.delhitourism.gov.in/entertainment/national_rail_museum.html',
+      checkedAt: '2026-12-19',
+      notes:
+        'Delhi Tourism lists 9:30 AM to 5:30 PM and Monday closure, but the same page refers to renovation work in 2014. Treat those hours as stale until confirmed by the museum.',
+    },
   },
 ]

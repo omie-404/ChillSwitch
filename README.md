@@ -9,8 +9,9 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 2: Interactive Leaflet map with 18 Delhi landmarks and OpenStreetMap tiles.
 - Phase 3: Placeholder-derived crowd levels and a reusable travel-time estimate.
 - Phase 4 backend: Visitor check-in API deployed to AWS in `ap-south-1`.
-- Phase 5: All 18 destinations now have explicit visiting-hours provenance;
-  schedules are marked unverified until supported by a source.
+- Phase 5: All 18 destinations have visiting-hours provenance and a checked
+  source URL. Verified, government-tourism-listed, unverified, and
+  area-with-varying-hours records are distinguished.
 - Visitor check-ins are connected to the React interface. Recent reports can
   update the selected destination; other map colors remain example baseline
   data until enough recent reports agree.
@@ -67,10 +68,24 @@ The reference capacities are static values in `src/data/destinations.js`.
 Changing a capacity changes the example level produced by the demo calculation;
 verify its source before treating it as factual.
 
-Each destination also includes `visitingHours` metadata. All current schedules
-are explicitly marked `unverified` with no source URL; the app must not infer
-that a destination is open from missing information. Replace this status only
-after confirming the schedule against a reliable source and recording its URL.
+Each destination includes `visitingHours` metadata: `hours`, known open/closed
+days, last entry when the source explicitly states it, source URL, check date,
+and notes. `verified` means the operator's official page states the schedule;
+`source_listed` means Delhi Tourism lists it but its currentness or operator
+confirmation is not established; `unverified` means no usable current schedule
+was found; `varies` means the destination is a district or area without one
+venue-wide schedule. Do not treat unknown fields as open, infer last entry from
+closing time, or use `source_listed`, `unverified`, or `varies` as a confirmed
+open/closed gate. Check the linked source again before relying on hours for a
+specific visit. Sources were checked on 2026-12-19; pages that do not publish
+their own update date may become stale.
+
+The reported schedule for the National Rail Museum was not accepted as current:
+the Delhi Tourism page also refers to renovation work in 2014. The Bangla Sahib
+domain `banglasahib.org` was excluded after it served unrelated gambling spam;
+only the Delhi Sikh Gurdwara Management Committee source is retained, and its
+current visitor hours remain unverified. Dilli Haat's INA schedule is not
+inferred from other Dilli Haat locations.
 
 Map tiles use the OpenStreetMap Foundation’s standard tile endpoint,
 `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, and keep the required visible
