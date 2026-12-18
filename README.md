@@ -9,6 +9,8 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 2: Interactive Leaflet map with 18 Delhi landmarks and OpenStreetMap tiles.
 - Phase 3: Placeholder-derived crowd levels and a reusable travel-time estimate.
 - Phase 4 backend: Visitor check-in API deployed to AWS in `ap-south-1`.
+- Phase 5: All 18 destinations now have explicit visiting-hours provenance;
+  schedules are marked unverified until supported by a source.
 - Visitor check-ins are connected to the React interface. Recent reports can
   update the selected destination; other map colors remain example baseline
   data until enough recent reports agree.
@@ -64,6 +66,11 @@ an occupancy percentage.
 The reference capacities are static values in `src/data/destinations.js`.
 Changing a capacity changes the example level produced by the demo calculation;
 verify its source before treating it as factual.
+
+Each destination also includes `visitingHours` metadata. All current schedules
+are explicitly marked `unverified` with no source URL; the app must not infer
+that a destination is open from missing information. Replace this status only
+after confirming the schedule against a reliable source and recording its URL.
 
 Map tiles use the OpenStreetMap Foundation’s standard tile endpoint,
 `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, and keep the required visible

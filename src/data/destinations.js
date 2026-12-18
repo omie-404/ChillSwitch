@@ -10,6 +10,7 @@ export const destinations = [
     lng: 77.241,
     baseLoad: 18000,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'qutub-minar',
@@ -20,6 +21,7 @@ export const destinations = [
     lng: 77.1855,
     baseLoad: 5000,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'humayuns-tomb',
@@ -30,6 +32,7 @@ export const destinations = [
     lng: 77.2507,
     baseLoad: 7000,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'india-gate',
@@ -40,6 +43,7 @@ export const destinations = [
     lng: 77.2295,
     baseLoad: 25000,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'lotus-temple',
@@ -50,6 +54,7 @@ export const destinations = [
     lng: 77.2588,
     baseLoad: 8000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'akshardham',
@@ -60,6 +65,7 @@ export const destinations = [
     lng: 77.2773,
     baseLoad: 30000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'jama-masjid',
@@ -70,6 +76,7 @@ export const destinations = [
     lng: 77.2334,
     baseLoad: 6000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'bangla-sahib',
@@ -80,6 +87,7 @@ export const destinations = [
     lng: 77.209,
     baseLoad: 7000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'jantar-mantar',
@@ -90,6 +98,7 @@ export const destinations = [
     lng: 77.2167,
     baseLoad: 2000,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'raj-ghat',
@@ -100,6 +109,7 @@ export const destinations = [
     lng: 77.2495,
     baseLoad: 4000,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'lodhi-gardens',
@@ -110,6 +120,7 @@ export const destinations = [
     lng: 77.2197,
     baseLoad: 6000,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'hauz-khas',
@@ -120,6 +131,7 @@ export const destinations = [
     lng: 77.2001,
     baseLoad: 5000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'chandni-chowk',
@@ -130,6 +142,7 @@ export const destinations = [
     lng: 77.23,
     baseLoad: 25000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'connaught-place',
@@ -140,6 +153,7 @@ export const destinations = [
     lng: 77.2167,
     baseLoad: 15000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'dilli-haat',
@@ -150,6 +164,7 @@ export const destinations = [
     lng: 77.2053,
     baseLoad: 4000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'national-museum',
@@ -160,6 +175,7 @@ export const destinations = [
     lng: 77.2191,
     baseLoad: 3000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'garden-five-senses',
@@ -170,6 +186,7 @@ export const destinations = [
     lng: 77.1936,
     baseLoad: 2500,
     weatherSensitive: true,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
   {
     id: 'rail-museum',
@@ -180,5 +197,6 @@ export const destinations = [
     lng: 77.1779,
     baseLoad: 2000,
     weatherSensitive: false,
+    visitingHours: { status: 'unverified', sourceUrl: null },
   },
 ]
