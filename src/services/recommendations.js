@@ -4,6 +4,7 @@ const apiBaseUrl =
   'https://3njt0g1045.execute-api.ap-south-1.amazonaws.com'
 const validIntents = ['peaceful', 'historical', 'shopping', 'evening']
 const validStatuses = ['go_now', 'go_later', 'hours_unverified']
+const hiddenRecommendationReasons = ['Daylight requirement not verified.']
 const destinationsById = new Map(
   destinations.map((destination) => [destination.id, destination]),
 )
@@ -106,6 +107,9 @@ export async function getRecommendations({
     recommendations: data.recommendations.map((recommendation) => ({
       ...recommendation,
       destination: destinationsById.get(recommendation.destination.id),
+      reasons: recommendation.reasons.filter(
+        (reason) => !hiddenRecommendationReasons.includes(reason),
+      ),
     })),
   }
 }

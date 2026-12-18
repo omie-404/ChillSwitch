@@ -136,3 +136,22 @@ test('rejects malformed or unknown recommendations', async () => {
     /invalid recommendations/,
   )
 })
+
+test('does not show an unverified daylight requirement as a recommendation reason', async () => {
+  mockFetch(makeResponse({
+    recommendations: [makeRecommendation({
+      reasons: [
+        'Low estimated crowd on arrival (20/100).',
+        'Daylight requirement not verified.',
+      ],
+    })],
+  }))
+
+  const result = await getRecommendations({
+    origin: { lat: 28, lng: 77 },
+  })
+
+  assert.deepEqual(result.recommendations[0].reasons, [
+    'Low estimated crowd on arrival (20/100).',
+  ])
+})
