@@ -290,18 +290,21 @@ to its own log group. Lambda logs are retained for seven days; API Gateway
 throttles each route to 1 request per second with a burst of 2. CORS is limited
 to the two local origins above.
 
-To disable the recommendation and state endpoints without affecting
-check-ins, run:
+To remove only the simulation endpoint while keeping recommendations and
+check-ins working, run:
 
 ```powershell
 .\backend\delete.ps1
 ```
 
-The script asks for confirmation and removes only `GET /recommend`,
-`GET /state`, `POST /simulation`, their Lambda invoke permissions, and the
-added `GetItem` table permission. It does not delete the API, Lambda, table,
-role, or logs. The updated Lambda package remains deployed for the check-in
-routes. AWS Budgets provide delayed alerts, not a guaranteed hard spending cap;
-review current prices and costs in the AWS console.
+Type `REMOVE SIMULATION ROUTE` when prompted. This removes only
+`POST /simulation` and its Lambda invoke permission. The API, Lambda package,
+table, role, logs, recommendation routes, and check-in routes remain in place.
+
+To disable the entire recommendation and simulation API group instead, type
+`REMOVE RECOMMENDATION ROUTES`. That option also removes `GET /recommend`,
+`GET /state`, and the added `GetItem` table permission, while preserving the
+check-in routes and shared AWS resources. AWS Budgets provide delayed alerts,
+not a guaranteed hard spending cap; review actual usage in the AWS console.
 
 Features will be added one phase at a time.

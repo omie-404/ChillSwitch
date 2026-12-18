@@ -49,10 +49,37 @@ if ($identity -ne $state.AccountId -or $state.Region -ne 'ap-south-1') {
   throw 'The active AWS account or saved region does not match this deployment. No API routes were removed.'
 }
 
-$confirmation = Read-Host 'Type REMOVE RECOMMENDATION ROUTES to remove recommendation and simulation routes'
-if ($confirmation -cne 'REMOVE RECOMMENDATION ROUTES') {
+$confirmation = Read-Host 'Type REMOVE SIMULATION ROUTE to remove only /simulation, or REMOVE RECOMMENDATION ROUTES to remove all recommendation routes'
+if ($confirmation -notin @('REMOVE SIMULATION ROUTE', 'REMOVE RECOMMENDATION ROUTES')) {
   Write-Output 'No API routes were removed.'
   exit 0
+}
+
+$removeRecommendationRoutes = $confirmation -eq 'REMOVE RECOMMENDATION ROUTES'
+$routeKeys = @('POST /simulation')
+$permissions = @(
+  @{
+    StateProperty = 'SimulationPermissionCreated'
+    StatementId = 'AllowChillSwitchApiGatewayPostSimulation'
+  }
+)
+
+if ($removeRecommendationRoutes) {
+  $routeKeys = @('GET /recommend', 'GET /state', 'POST /simulation')
+  $permissions = @(
+    @{
+      StateProperty = 'RecommendPermissionCreated'
+      StatementId = 'AllowChillSwitchApiGatewayGetRecommend'
+    },
+    @{
+      StateProperty = 'StatePermissionCreated'
+      StatementId = 'AllowChillSwitchApiGatewayGetState'
+    },
+    @{
+      StateProperty = 'SimulationPermissionCreated'
+      StatementId = 'AllowChillSwitchApiGatewayPostSimulation'
+    }
+  )
 }
 
 if ($state.ApiId) {
@@ -64,7 +91,7 @@ if ($state.ApiId) {
     '--output', 'json'
   ) | ConvertFrom-Json
 
-  foreach ($routeKey in @('GET /recommend', 'GET /state', 'POST /simulation')) {
+  foreach ($routeKey in $routeKeys) {
     $route = @($routes.Items | Where-Object { $_.RouteKey -eq $routeKey })
 
     if ($route.Count -gt 0) {
@@ -84,21 +111,6 @@ if ($state.ApiId) {
   }
 }
 
-$permissions = @(
-  @{
-    StateProperty = 'RecommendPermissionCreated'
-    StatementId = 'AllowChillSwitchApiGatewayGetRecommend'
-  },
-  @{
-    StateProperty = 'StatePermissionCreated'
-    StatementId = 'AllowChillSwitchApiGatewayGetState'
-  },
-  @{
-    StateProperty = 'SimulationPermissionCreated'
-    StatementId = 'AllowChillSwitchApiGatewayPostSimulation'
-  }
-)
-
 foreach ($permission in $permissions) {
   $permissionState = $state.PSObject.Properties[$permission.StateProperty]
 
@@ -117,49 +129,56 @@ foreach ($permission in $permissions) {
   $state.$($permission.StateProperty) = $false
 }
 
-$tableArn = "arn:aws:dynamodb:$($state.Region):${identity}:table/$tableName"
-$logsArn = "arn:aws:logs:$($state.Region):${identity}:log-group:/aws/lambda/${functionName}:*"
-$runtimePolicy = @{
-  Version = '2012-10-17'
-  Statement = @(
-    @{
-      Effect = 'Allow'
-      Action = @('dynamodb:PutItem', 'dynamodb:Query')
-      Resource = $tableArn
-    },
-    @{
-      Effect = 'Allow'
-      Action = @('logs:CreateLogStream', 'logs:PutLogEvents')
-      Resource = $logsArn
-    }
-  )
-}
-$policyPath = Join-Path $env:TEMP (
-  'chillswitch-runtime-policy-' + [guid]::NewGuid().ToString('N') + '.json'
-)
-$policyJson = $runtimePolicy | ConvertTo-Json -Depth 8 -Compress
-$encoding = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText($policyPath, $policyJson, $encoding)
-
-try {
-  Invoke-Aws @(
-    'iam', 'put-role-policy',
-    '--role-name', $roleName,
-    '--policy-name', $policyName,
-    '--policy-document', "file://$policyPath",
-    '--profile', $profile
-  ) | Out-Null
-} finally {
-  if (Test-Path $policyPath) {
-    Remove-Item -LiteralPath $policyPath -Force
-  }
-}
-
-$state.RecommendRouteCreated = $false
-$state.StateRouteCreated = $false
 $state.SimulationRouteCreated = $false
+
+if ($removeRecommendationRoutes) {
+  $tableArn = "arn:aws:dynamodb:$($state.Region):${identity}:table/$tableName"
+  $logsArn = "arn:aws:logs:$($state.Region):${identity}:log-group:/aws/lambda/${functionName}:*"
+  $runtimePolicy = @{
+    Version = '2012-10-17'
+    Statement = @(
+      @{
+        Effect = 'Allow'
+        Action = @('dynamodb:PutItem', 'dynamodb:Query')
+        Resource = $tableArn
+      },
+      @{
+        Effect = 'Allow'
+        Action = @('logs:CreateLogStream', 'logs:PutLogEvents')
+        Resource = $logsArn
+      }
+    )
+  }
+  $policyPath = Join-Path $env:TEMP (
+    'chillswitch-runtime-policy-' + [guid]::NewGuid().ToString('N') + '.json'
+  )
+  $policyJson = $runtimePolicy | ConvertTo-Json -Depth 8 -Compress
+  $encoding = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($policyPath, $policyJson, $encoding)
+
+  try {
+    Invoke-Aws @(
+      'iam', 'put-role-policy',
+      '--role-name', $roleName,
+      '--policy-name', $policyName,
+      '--policy-document', "file://$policyPath",
+      '--profile', $profile
+    ) | Out-Null
+  } finally {
+    if (Test-Path $policyPath) {
+      Remove-Item -LiteralPath $policyPath -Force
+    }
+  }
+
+  $state.RecommendRouteCreated = $false
+  $state.StateRouteCreated = $false
+}
+
 $state | ConvertTo-Json -Depth 8 |
   Set-Content -Path $statePath -Encoding utf8
 
-Write-Output 'Removed GetItem permission and kept the shared API, Lambda, CheckIns table, IAM role, and logs so visitor check-ins remain available.'
-Write-Output 'The Lambda package remains deployed; remove these routes to disable public recommendation and simulation access.'
+if ($removeRecommendationRoutes) {
+  Write-Output 'Removed recommendation and simulation routes plus GetItem permission. Check-in routes and shared resources remain.'
+} else {
+  Write-Output 'Removed only the simulation route and its Lambda permission. Recommendation and check-in routes remain.'
+}
