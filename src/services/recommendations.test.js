@@ -137,12 +137,13 @@ test('rejects malformed or unknown recommendations', async () => {
   )
 })
 
-test('does not show an unverified daylight requirement as a recommendation reason', async () => {
+test('hides unknown daylight and opening status from recommendation reasons', async () => {
   mockFetch(makeResponse({
     recommendations: [makeRecommendation({
       reasons: [
         'Low estimated crowd on arrival (20/100).',
         'Daylight requirement not verified.',
+        'Hours not verified; open status is unknown.',
       ],
     })],
   }))

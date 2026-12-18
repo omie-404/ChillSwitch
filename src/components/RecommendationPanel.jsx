@@ -15,7 +15,7 @@ function getStatusLabel(status) {
     return 'Go later'
   }
 
-  return 'Hours not verified'
+  return null
 }
 
 function formatDelhiTime(value) {
@@ -122,11 +122,14 @@ function RecommendationPanel({
 
       {origin && status === 'success' && recommendations.length > 0 && (
         <ol className="space-y-3">
-          {recommendations.map((recommendation) => (
-            <li
-              key={recommendation.destination.id}
-              className="rounded-2xl border border-[#e5e9e2] bg-white p-3.5"
-            >
+          {recommendations.map((recommendation) => {
+            const statusLabel = getStatusLabel(recommendation.status)
+
+            return (
+              <li
+                key={recommendation.destination.id}
+                className="rounded-2xl border border-[#e5e9e2] bg-white p-3.5"
+              >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-[#75827a]">
@@ -142,7 +145,7 @@ function RecommendationPanel({
               </div>
 
               <p className="mt-2 text-xs font-medium text-[#526158]">
-                {getStatusLabel(recommendation.status)} ·{' '}
+                {statusLabel && <>{statusLabel} · </>}
                 {recommendation.crowdScore}/100 estimated crowd on arrival
               </p>
               <p className="mt-1 text-xs text-[#758078]">
@@ -168,8 +171,9 @@ function RecommendationPanel({
               >
                 View route on map
               </button>
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ol>
       )}
 

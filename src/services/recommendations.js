@@ -4,7 +4,10 @@ const apiBaseUrl =
   'https://3njt0g1045.execute-api.ap-south-1.amazonaws.com'
 const validIntents = ['peaceful', 'historical', 'shopping', 'evening']
 const validStatuses = ['go_now', 'go_later', 'hours_unverified']
-const hiddenRecommendationReasons = ['Daylight requirement not verified.']
+const hiddenRecommendationReasons = [
+  'Daylight requirement not verified.',
+  'Hours not verified; open status is unknown.',
+]
 const destinationsById = new Map(
   destinations.map((destination) => [destination.id, destination]),
 )
