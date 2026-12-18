@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import MapPanel from './components/MapPanel'
+import RecommendationPanel from './components/RecommendationPanel'
 import {
   formatReportFreshness,
   getCrowdReportSummary,
   submitCrowdReport,
 } from './services/checkins'
+import { getRecommendations } from './services/recommendations'
 import { fetchDrivingRoute } from './services/routing'
 
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
@@ -33,6 +35,7 @@ function RouteInspector({
   onUseCurrentLocation,
   onChooseOrigin,
   crowdReportPanel,
+  recommendationPanel,
   onClearOrigin,
   onClearDestination,
   onRetryRoute,
@@ -78,6 +81,8 @@ function RouteInspector({
             public OSRM routing service. ChillSwitch does not save your location.
           </p>
         </div>
+
+        {recommendationPanel}
 
         {(origin || selected) && (
           <div className="space-y-3 border-t border-[#edf0eb] pt-4">
@@ -308,6 +313,56 @@ function App() {
   const [isLocating, setIsLocating] = useState(false)
   const [choosingOrigin, setChoosingOrigin] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
+  const [recommendationIntent, setRecommendationIntent] = useState('')
+  const [recommendationData, setRecommendationData] = useState(null)
+  const [recommendationStatus, setRecommendationStatus] = useState('idle')
+  const [recommendationError, setRecommendationError] = useState('')
+  const [recommendationRefreshCount, setRecommendationRefreshCount] =
+    useState(0)
+
+  useEffect(() => {
+    if (!origin) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    async function loadRecommendations() {
+      setRecommendationStatus('loading')
+      setRecommendationError('')
+
+      try {
+        const result = await getRecommendations({
+          origin,
+          intent: recommendationIntent,
+          excludeDestinationId: selected?.id,
+          signal: controller.signal,
+        })
+        setRecommendationData(result)
+        setRecommendationStatus('success')
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return
+        }
+
+        setRecommendationError(
+          error instanceof TypeError
+            ? 'Could not reach the recommendation service. Check your connection.'
+            : error.message,
+        )
+        setRecommendationStatus('error')
+      }
+    }
+
+    loadRecommendations()
+
+    return () => controller.abort()
+  }, [
+    origin,
+    recommendationIntent,
+    recommendationRefreshCount,
+    selected?.id,
+  ])
 
   useEffect(() => {
     if (!selected) {
@@ -545,6 +600,23 @@ function App() {
             isLocating={isLocating}
             onUseCurrentLocation={handleUseCurrentLocation}
             onChooseOrigin={handleChooseOrigin}
+            recommendationPanel={
+              <RecommendationPanel
+                origin={origin}
+                intent={recommendationIntent}
+                status={recommendationStatus}
+                recommendations={
+                  recommendationData?.recommendations ?? []
+                }
+                dataNote={recommendationData?.dataNote ?? ''}
+                error={recommendationError}
+                onIntentChange={setRecommendationIntent}
+                onRefresh={() =>
+                  setRecommendationRefreshCount((count) => count + 1)
+                }
+                onSelect={handleSelectDestination}
+              />
+            }
             crowdReportPanel={
               selected && (
                 <CrowdReportPanel
@@ -566,6 +638,9 @@ function App() {
               setRoute(null)
               setRouteError('')
               setRouteStatus('idle')
+              setRecommendationData(null)
+              setRecommendationStatus('idle')
+              setRecommendationError('')
             }}
             onClearDestination={() => {
               selectedDestinationId.current = null

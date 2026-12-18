@@ -147,9 +147,16 @@ provided, the engine uses it to calculate estimated arrival time.
 By default, crowd scores come from the user-provided hourly profile and are
 labeled as such. Callers may provide a crowd-score map to pass through other
 estimated signals, such as a future combined crowd-engine score. Those values
-must already correspond to each destination's estimated arrival time. Phase 8
-is engine-only; recommendation results are not yet shown in the map UI or
-shown to visitors in the deployed app.
+must already correspond to each destination's estimated arrival time.
+
+The map UI now loads the top three alternatives from the deployed
+recommendation API after a starting point is selected. Visitors can filter by
+peaceful, historical, shopping, or evening intent, see each result's status,
+estimated arrival crowd, travel estimate, and explanation, then choose
+"View route on map" to select the destination and request its road route.
+Recommendations refresh when the origin, intent, or selected destination
+changes. Crowd values remain user-provided hourly estimates, not live
+occupancy.
 
 ## Backend recommendation and state routes
 
