@@ -49,7 +49,7 @@ if ($identity -ne $state.AccountId -or $state.Region -ne 'ap-south-1') {
   throw 'The active AWS account or saved region does not match this deployment. No API routes were removed.'
 }
 
-$confirmation = Read-Host 'Type REMOVE RECOMMENDATION ROUTES to remove only /recommend and /state'
+$confirmation = Read-Host 'Type REMOVE RECOMMENDATION ROUTES to remove recommendation and simulation routes'
 if ($confirmation -cne 'REMOVE RECOMMENDATION ROUTES') {
   Write-Output 'No API routes were removed.'
   exit 0
@@ -64,7 +64,7 @@ if ($state.ApiId) {
     '--output', 'json'
   ) | ConvertFrom-Json
 
-  foreach ($routeKey in @('GET /recommend', 'GET /state')) {
+  foreach ($routeKey in @('GET /recommend', 'GET /state', 'POST /simulation')) {
     $route = @($routes.Items | Where-Object { $_.RouteKey -eq $routeKey })
 
     if ($route.Count -gt 0) {
@@ -92,6 +92,10 @@ $permissions = @(
   @{
     StateProperty = 'StatePermissionCreated'
     StatementId = 'AllowChillSwitchApiGatewayGetState'
+  },
+  @{
+    StateProperty = 'SimulationPermissionCreated'
+    StatementId = 'AllowChillSwitchApiGatewayPostSimulation'
   }
 )
 
@@ -153,8 +157,9 @@ try {
 
 $state.RecommendRouteCreated = $false
 $state.StateRouteCreated = $false
+$state.SimulationRouteCreated = $false
 $state | ConvertTo-Json -Depth 8 |
   Set-Content -Path $statePath -Encoding utf8
 
 Write-Output 'Removed GetItem permission and kept the shared API, Lambda, CheckIns table, IAM role, and logs so visitor check-ins remain available.'
-Write-Output 'The Lambda package remains deployed; remove these routes to disable public recommendation/state access.'
+Write-Output 'The Lambda package remains deployed; remove these routes to disable public recommendation and simulation access.'

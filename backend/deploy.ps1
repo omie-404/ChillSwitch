@@ -146,11 +146,13 @@ if (Test-Path $statePath) {
     PostRouteCreated = $false
     RecommendRouteCreated = $false
     StateRouteCreated = $false
+    SimulationRouteCreated = $false
     StageCreated = $false
     GetPermissionCreated = $false
     PostPermissionCreated = $false
     RecommendPermissionCreated = $false
     StatePermissionCreated = $false
+    SimulationPermissionCreated = $false
     LambdaCreated = $false
     LambdaLogGroupCreated = $false
     RoleCreated = $false
@@ -170,11 +172,13 @@ $stateDefaults = @{
   PostRouteCreated = $false
   RecommendRouteCreated = $false
   StateRouteCreated = $false
+  SimulationRouteCreated = $false
   StageCreated = $false
   GetPermissionCreated = $false
   PostPermissionCreated = $false
   RecommendPermissionCreated = $false
   StatePermissionCreated = $false
+  SimulationPermissionCreated = $false
   LambdaCreated = $false
   LambdaLogGroupCreated = $false
   RoleCreated = $false
@@ -399,6 +403,7 @@ Copy-Item -Path (Join-Path $PSScriptRoot 'package-lock.json') -Destination $buil
 
 $sharedFiles = @(
   'src\config\weights.js',
+  'src\config\simulation.js',
   'src\data\destinations.js',
   'src\data\hourlyCrowdProfiles.js',
   'src\engine\crowd.js',
@@ -594,6 +599,10 @@ $additionalRoutes = @(
   @{
     RouteKey = 'GET /state'
     StateProperty = 'StateRouteCreated'
+  },
+  @{
+    RouteKey = 'POST /simulation'
+    StateProperty = 'SimulationRouteCreated'
   }
 )
 
@@ -666,6 +675,10 @@ $routeSettings = @{
     ThrottlingBurstLimit = 2
     ThrottlingRateLimit = 1
   }
+  'POST /simulation' = @{
+    ThrottlingBurstLimit = 2
+    ThrottlingRateLimit = 1
+  }
 }
 $routeSettingsFile = Write-CliJson 'route-settings.json' $routeSettings
 
@@ -713,6 +726,12 @@ $additionalPermissions = @(
     Path = 'state'
     StatementId = 'AllowChillSwitchApiGatewayGetState'
     StateProperty = 'StatePermissionCreated'
+  },
+  @{
+    Method = 'POST'
+    Path = 'simulation'
+    StatementId = 'AllowChillSwitchApiGatewayPostSimulation'
+    StateProperty = 'SimulationPermissionCreated'
   }
 )
 
@@ -747,5 +766,6 @@ Write-Output "Deployment complete in $region."
 Write-Output "Check-ins API: https://$($api.ApiId).execute-api.$region.amazonaws.com/checkins"
 Write-Output "Recommendations API: https://$($api.ApiId).execute-api.$region.amazonaws.com/recommend"
 Write-Output "Simulation state API: https://$($api.ApiId).execute-api.$region.amazonaws.com/state"
+Write-Output "Simulation controls API: https://$($api.ApiId).execute-api.$region.amazonaws.com/simulation"
 Write-Output 'Allowed CORS origins: http://localhost:5173, http://127.0.0.1:5173'
 Write-Output "Deployment resource state: $statePath"

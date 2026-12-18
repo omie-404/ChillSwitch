@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { GetCommand } from '@aws-sdk/lib-dynamodb'
+import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb'
+import { getRecommendations } from '../src/engine/recommendations.js'
 import { createHandler } from './handler.mjs'
 
 const fixedDate = new Date('2026-12-18T00:00:00.000Z')
@@ -45,6 +46,7 @@ test('returns an uninitialized simulation state without inventing a clock', asyn
   assert.equal(body.initialized, false)
   assert.equal(body.virtualTime, null)
   assert.equal(body.activeScenario, null)
+  assert.equal(body.rushDestinationId, null)
   assert.equal(body.label, 'Simulated state')
 })
 
@@ -53,6 +55,7 @@ test('returns the saved virtual clock and scenario from the shared table', async
     Item: {
       virtualTime: '2026-12-22T06:00:00.000Z',
       activeScenario: 'Rush',
+      rushDestinationId: 'red-fort',
       updatedAt: '2026-12-22T05:55:00.000Z',
     },
   }))
@@ -64,6 +67,133 @@ test('returns the saved virtual clock and scenario from the shared table', async
   assert.equal(body.initialized, true)
   assert.equal(body.virtualTime, '2026-12-22T06:00:00.000Z')
   assert.equal(body.activeScenario, 'Rush')
+  assert.equal(body.rushDestinationId, 'red-fort')
+})
+
+test('advances the saved virtual clock by one simulated hour', async () => {
+  const commands = []
+  const handle = makeHandler(async (request) => {
+    commands.push(request)
+
+    if (request instanceof GetCommand) {
+      return {
+        Item: {
+          virtualTime: '2026-12-22T06:00:00.000Z',
+          activeScenario: 'Fog',
+          rushDestinationId: null,
+          updatedAt: '2026-12-22T05:55:00.000Z',
+        },
+      }
+    }
+
+    return {}
+  })
+  const response = await handle(
+    makeEvent({
+      method: 'POST',
+      path: '/simulation',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'advance' }),
+    }),
+  )
+  const body = JSON.parse(response.body)
+  const write = commands.find((command) => command instanceof PutCommand)
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(body.virtualTime, '2026-12-22T07:00:00.000Z')
+  assert.equal(body.activeScenario, 'Fog')
+  assert.equal(write.input.Item.virtualTime, '2026-12-22T07:00:00.000Z')
+})
+
+test('stores a Rush scenario only for a supported destination', async () => {
+  let write
+  const handle = makeHandler(async (request) => {
+    if (request instanceof PutCommand) {
+      write = request
+    }
+
+    return {}
+  })
+  const response = await handle(
+    makeEvent({
+      method: 'POST',
+      path: '/simulation',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'rush',
+        destinationId: 'red-fort',
+      }),
+    }),
+  )
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(body.activeScenario, 'Rush')
+  assert.equal(body.rushDestinationId, 'red-fort')
+  assert.equal(write.input.Item.placeId, '__SIM__')
+  assert.equal(write.input.Item.reportKey, 'STATE')
+  assert.equal(write.input.Item.virtualTime, fixedDate.toISOString())
+})
+
+test('stores Fog and resets simulation state to the current time', async () => {
+  const writtenItems = []
+  const handle = makeHandler(async (request) => {
+    if (request instanceof PutCommand) {
+      writtenItems.push(request.input.Item)
+    }
+
+    return {}
+  })
+  const fogResponse = await handle(
+    makeEvent({
+      method: 'POST',
+      path: '/simulation',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'fog' }),
+    }),
+  )
+  const resetResponse = await handle(
+    makeEvent({
+      method: 'POST',
+      path: '/simulation',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'reset' }),
+    }),
+  )
+
+  assert.equal(JSON.parse(fogResponse.body).activeScenario, 'Fog')
+  assert.equal(JSON.parse(resetResponse.body).activeScenario, null)
+  assert.equal(JSON.parse(resetResponse.body).rushDestinationId, null)
+  assert.equal(JSON.parse(resetResponse.body).virtualTime, fixedDate.toISOString())
+  assert.equal(writtenItems.length, 2)
+})
+
+test('rejects invalid simulation actions without reading or writing state', async () => {
+  let sendCount = 0
+  const handle = makeHandler(async () => {
+    sendCount += 1
+    return {}
+  })
+  const invalidActions = [
+    { action: 'unknown' },
+    { action: 'rush', destinationId: 'not-a-place' },
+    { action: 'fog', extra: true },
+  ]
+
+  for (const body of invalidActions) {
+    const response = await handle(
+      makeEvent({
+        method: 'POST',
+        path: '/simulation',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    )
+
+    assert.equal(response.statusCode, 400)
+  }
+
+  assert.equal(sendCount, 0)
 })
 
 test('returns recommendations using validated origin and hourly estimate data', async () => {
@@ -132,6 +262,52 @@ test('uses saved simulation time for recommendations when no time is supplied', 
   assert.equal(response.statusCode, 200)
   assert.equal(body.clockSource, 'simulation')
   assert.equal(body.departureTime, '2026-12-22T06:00:00.000Z')
+})
+
+test('applies Rush spillover to the current top alternative and reranks', async () => {
+  const departureTime = new Date('2026-12-22T06:00:00.000Z')
+  const origin = { lat: 28.6139, lng: 77.209 }
+  const baselineRecommendations = getRecommendations({
+    departureTime,
+    origin,
+    excludeDestinationId: 'red-fort',
+  })
+  const handle = makeHandler(async () => ({
+    Item: {
+      virtualTime: fixedDate.toISOString(),
+      activeScenario: 'Rush',
+      rushDestinationId: 'red-fort',
+      updatedAt: fixedDate.toISOString(),
+    },
+  }))
+
+  const response = await handle(
+    makeEvent({
+      method: 'GET',
+      path: '/recommend',
+      queryStringParameters: {
+        originLat: '28.6139',
+        originLng: '77.209',
+        departureTime: '2026-12-22T06:00:00.000Z',
+        excludeDestinationId: 'red-fort',
+      },
+    }),
+  )
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.match(
+    body.dataNote,
+    /Rush spillover adds 15 crowd points to .+; alternatives were re-ranked\./,
+  )
+  assert.notEqual(
+    body.recommendations[0].destination.id,
+    baselineRecommendations[0].destination.id,
+  )
+  assert.deepEqual(
+    body.recommendations.map(({ rank }) => rank),
+    [1, 2, 3],
+  )
 })
 
 test('rejects invalid recommendation query parameters before reading state', async () => {

@@ -175,15 +175,35 @@ inventing a stored virtual clock. `/recommend` then uses wall-clock time unless
 an explicit departure time is supplied. When a virtual clock is present and
 the request does not override it, recommendations use that clock.
 
-The deployed API exposes all four routes on the existing HTTP API. The
-recommendation and state routes have API Gateway throttles of one request per
-second with a burst of two. No separate API, Lambda, or DynamoDB table was
-created. The AWS account's total Lambda concurrency quota is ten, and AWS
-requires those executions to remain unreserved. Lambda capacity is therefore
-shared with any other functions in the account. The backend rollback script
-removes only the recommendation/state routes and their invoke permissions and
-removes the added `GetItem` grant. It leaves the check-in API, Lambda package,
-table, role, and logs in place.
+The deployed API currently has `GET /recommend`, `GET /state`, and the existing
+`GET` and `POST /checkins` methods. They use the existing HTTP API and Lambda.
+No separate API, Lambda, or DynamoDB table was created. The AWS account's total
+Lambda concurrency quota is ten, and AWS requires those executions to remain
+unreserved. Lambda capacity is therefore shared with any other functions in the
+account.
+
+## Simulation controls
+
+The control panel supports **Accelerate** (advance the virtual clock by one
+hour), **Rush** (add 35 estimated crowd points to the selected destination, up
+to 100, then add 15 points to the top alternative as simulated spillover and
+re-rank), **Fog** (apply the configured suitability penalty to parks), and
+**Reset** (clear scenarios and set the virtual clock to now). These changes
+are clearly labeled as simulated and do not represent measured visitor counts
+or weather.
+
+The frontend and Lambda code now support `POST /simulation` and persist its
+state in the existing `CheckIns` table item used by `/state`. The local
+deployment and rollback scripts include this route, but **it has not been
+deployed to AWS yet**. Until an approved deployment, the live API does not
+support these controls, and the panel will report the request error. Deployment
+will modify only the existing Lambda package and HTTP API route/permission,
+reuse the existing table, and apply the existing API throttle. It will not add
+a table, Lambda function, API, or always-on resource.
+
+The rollback script can remove the recommendation, state, and simulation
+routes and their invoke permissions while keeping the check-in routes. It
+leaves the API, Lambda, table, role, and logs in place.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,
@@ -277,11 +297,11 @@ check-ins, run:
 .\backend\delete.ps1
 ```
 
-The script asks for confirmation, removes only `GET /recommend`,
-`GET /state`, their Lambda invoke permissions, and the added `GetItem` table
-permission. It does not delete the API, Lambda, table, role, or logs. The
-updated Lambda package remains deployed for the check-in routes. AWS Budgets
-provide delayed alerts, not a guaranteed hard spending cap; review current
-prices and costs in the AWS console.
+The script asks for confirmation and removes only `GET /recommend`,
+`GET /state`, `POST /simulation`, their Lambda invoke permissions, and the
+added `GetItem` table permission. It does not delete the API, Lambda, table,
+role, or logs. The updated Lambda package remains deployed for the check-in
+routes. AWS Budgets provide delayed alerts, not a guaranteed hard spending cap;
+review current prices and costs in the AWS console.
 
 Features will be added one phase at a time.

@@ -168,6 +168,54 @@ test('uses a deterministic distance-based travel estimate when only origin is gi
   )
 })
 
+test('adds simulated rush points and caps the crowd score at 100', () => {
+  const redFort = destinations.find(
+    (destination) => destination.id === 'red-fort',
+  )
+  const result = getRecommendations(
+    getRecommendationOptions({
+      destinations: [redFort],
+      departureTime: new Date('2026-12-22T00:00:00.000Z'),
+      travelMinutesByDestination: { 'red-fort': 5 },
+      crowdAdjustments: { 'red-fort': 35 },
+    }),
+  )[0]
+
+  assert.equal(result.crowdScore, 35)
+  assert.equal(result.crowdAdjustment, 35)
+  assert.ok(result.reasons.some((reason) => reason.includes('Rush simulation')))
+
+  const cappedResult = getRecommendations(
+    getRecommendationOptions({
+      destinations: [redFort],
+      departureTime: new Date('2026-12-22T00:00:00.000Z'),
+      travelMinutesByDestination: { 'red-fort': 5 },
+      crowdScores: { 'red-fort': 90 },
+      crowdAdjustments: { 'red-fort': 35 },
+    }),
+  )[0]
+
+  assert.equal(cappedResult.crowdScore, 100)
+})
+
+test('applies simulated fog suitability penalties without changing park status', () => {
+  const park = destinations.find(
+    (destination) => destination.id === 'lodhi-gardens',
+  )
+  const result = getRecommendations(
+    getRecommendationOptions({
+      destinations: [park],
+      travelMinutesByDestination: { 'lodhi-gardens': 10 },
+      suitabilityAdjustments: { 'lodhi-gardens': 25 },
+    }),
+  )[0]
+
+  assert.equal(result.suitability.score, 25)
+  assert.equal(result.suitabilityAdjustment, 25)
+  assert.equal(result.status, 'hours_unverified')
+  assert.ok(result.reasons.some((reason) => reason.includes('Fog simulation')))
+})
+
 test('validates required time, travel-time, intent, and crowd-score inputs', () => {
   const redFort = destinations.find(
     (destination) => destination.id === 'red-fort',

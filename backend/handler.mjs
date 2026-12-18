@@ -3,6 +3,8 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
   intentCategories,
 } from '../src/config/weights.js'
+import { simulationSettings } from '../src/config/simulation.js'
+import { destinations } from '../src/data/destinations.js'
 import {
   GetCommand,
   DynamoDBDocumentClient,
@@ -200,6 +202,7 @@ function getSimulationState(item) {
       initialized: false,
       virtualTime: null,
       activeScenario: null,
+      rushDestinationId: null,
       updatedAt: null,
     }
   }
@@ -209,16 +212,27 @@ function getSimulationState(item) {
     !Number.isFinite(new Date(item.virtualTime).getTime()) ||
     (item.activeScenario !== undefined &&
       item.activeScenario !== null &&
-      typeof item.activeScenario !== 'string') ||
+      !['Rush', 'Fog'].includes(item.activeScenario)) ||
     typeof item.updatedAt !== 'string'
   ) {
     throw new TypeError('The stored simulation state is invalid.')
   }
 
+  const activeScenario = item.activeScenario ?? null
+  const rushDestinationId = item.rushDestinationId ?? null
+
+  if (
+    (activeScenario === 'Rush' && !validatePlaceId(rushDestinationId)) ||
+    (activeScenario !== 'Rush' && rushDestinationId !== null)
+  ) {
+    throw new TypeError('The stored simulation scenario is invalid.')
+  }
+
   return {
     initialized: true,
     virtualTime: new Date(item.virtualTime).toISOString(),
-    activeScenario: item.activeScenario ?? null,
+    activeScenario,
+    rushDestinationId,
     updatedAt: item.updatedAt,
   }
 }
@@ -304,6 +318,131 @@ function parseRecommendationParameters(queryParameters) {
   }
 }
 
+function parseSimulationAction(event) {
+  const contentType = getHeader(event.headers, 'content-type')
+  const mediaType = contentType.split(';', 1)[0].trim().toLowerCase()
+
+  if (mediaType !== 'application/json') {
+    return { error: 'Content-Type must be application/json.' }
+  }
+
+  let body = event.body ?? ''
+
+  if (typeof body !== 'string') {
+    return { error: 'The request body must be text JSON.' }
+  }
+
+  if (event.isBase64Encoded) {
+    if (Buffer.byteLength(body, 'utf8') > 1372) {
+      return { error: 'The request body is too large.' }
+    }
+
+    body = Buffer.from(body, 'base64').toString('utf8')
+  }
+
+  if (Buffer.byteLength(body, 'utf8') > maximumBodyBytes) {
+    return { error: 'The request body is too large.' }
+  }
+
+  let data
+
+  try {
+    data = JSON.parse(body)
+  } catch {
+    return { error: 'The request body must be valid JSON.' }
+  }
+
+  if (!data || Array.isArray(data) || typeof data !== 'object') {
+    return { error: 'The request body must be a JSON object.' }
+  }
+
+  if (!['advance', 'rush', 'fog', 'reset'].includes(data.action)) {
+    return { error: 'action must be advance, rush, fog, or reset.' }
+  }
+
+  const expectedFields =
+    data.action === 'rush' ? ['action', 'destinationId'] : ['action']
+
+  if (
+    Object.keys(data).length !== expectedFields.length ||
+    expectedFields.some((field) => !Object.hasOwn(data, field))
+  ) {
+    return {
+      error:
+        data.action === 'rush'
+          ? 'Rush requires only action and destinationId.'
+          : 'This action accepts only the action field.',
+    }
+  }
+
+  if (data.action === 'rush' && !validatePlaceId(data.destinationId)) {
+    return { error: 'destinationId must match a supported destination.' }
+  }
+
+  return { data }
+}
+
+function getSimulationAdjustments(state) {
+  if (state.activeScenario === 'Rush') {
+    return {
+      crowdAdjustments: {
+        [state.rushDestinationId]: simulationSettings.rushCrowdIncrease,
+      },
+    }
+  }
+
+  if (state.activeScenario === 'Fog') {
+    return {
+      suitabilityAdjustments: Object.fromEntries(
+        destinations
+          .filter((destination) => destination.type === 'Park')
+          .map((destination) => [
+            destination.id,
+            simulationSettings.fogParkSuitabilityPenalty,
+          ]),
+      ),
+    }
+  }
+
+  return {}
+}
+
+function getRecommendationsForSimulation(data, departureTime, state) {
+  const simulationAdjustments = getSimulationAdjustments(state)
+  const recommendationInput = {
+    departureTime,
+    origin: data.origin,
+    intent: data.intent,
+    excludeDestinationId: data.excludeDestinationId,
+    ...simulationAdjustments,
+  }
+  const recommendations = getRecommendations(recommendationInput)
+  const rushTargetIsExcluded =
+    state.activeScenario === 'Rush' &&
+    state.rushDestinationId === data.excludeDestinationId
+
+  if (!rushTargetIsExcluded || recommendations.length === 0) {
+    return {
+      recommendations,
+      simulationNote: null,
+    }
+  }
+
+  const topAlternative = recommendations[0]
+  const crowdAdjustments = {
+    ...simulationAdjustments.crowdAdjustments,
+    [topAlternative.destination.id]: simulationSettings.rushSpilloverIncrease,
+  }
+
+  return {
+    recommendations: getRecommendations({
+      ...recommendationInput,
+      crowdAdjustments,
+    }),
+    simulationNote: `Rush spillover adds ${simulationSettings.rushSpilloverIncrease} crowd points to ${topAlternative.destination.name}; alternatives were re-ranked.`,
+  }
+}
+
 export function createHandler({
   send,
   tableName,
@@ -375,15 +514,14 @@ export function createHandler({
         const departureTime =
           data.departureTime ??
           (state.virtualTime ? new Date(state.virtualTime) : now())
-        const recommendations = getRecommendations({
+        const recommendationResult = getRecommendationsForSimulation(
+          data,
           departureTime,
-          origin: data.origin,
-          intent: data.intent,
-          excludeDestinationId: data.excludeDestinationId,
-        })
+          state,
+        )
 
         return jsonResponse(200, {
-          recommendations,
+          recommendations: recommendationResult.recommendations,
           generatedAt: now().toISOString(),
           departureTime: departureTime.toISOString(),
           clockSource: data.departureTime
@@ -391,8 +529,12 @@ export function createHandler({
             : state.initialized
               ? 'simulation'
               : 'wall_clock',
-          dataNote:
+          dataNote: [
             'Crowd values use user-provided hourly estimates for the expected arrival hour; they are not live occupancy measurements.',
+            recommendationResult.simulationNote,
+          ]
+            .filter(Boolean)
+            .join(' '),
         })
       } catch (requestError) {
         console.error('Could not create recommendations', {
@@ -402,6 +544,86 @@ export function createHandler({
 
         return jsonResponse(500, {
           error: 'Recommendations are temporarily unavailable.',
+        })
+      }
+    }
+
+    if (method === 'POST' && path === '/simulation') {
+      const { data, error } = parseSimulationAction(event)
+
+      if (error) {
+        return jsonResponse(400, { error })
+      }
+
+      try {
+        const result = await send(
+          new GetCommand({
+            TableName: tableName,
+            Key: simulationStateKey,
+          }),
+        )
+        const previousState = getSimulationState(result.Item)
+        const currentTime = now()
+        const baseTime = previousState.initialized
+          ? new Date(previousState.virtualTime)
+          : currentTime
+        let nextState = {
+          virtualTime: baseTime.toISOString(),
+          activeScenario: previousState.activeScenario,
+          rushDestinationId: previousState.rushDestinationId,
+        }
+
+        if (data.action === 'advance') {
+          nextState.virtualTime = new Date(
+            baseTime.getTime() +
+              simulationSettings.clockAdvanceMinutes * 60_000,
+          ).toISOString()
+        }
+
+        if (data.action === 'rush') {
+          nextState.activeScenario = 'Rush'
+          nextState.rushDestinationId = data.destinationId
+        }
+
+        if (data.action === 'fog') {
+          nextState.activeScenario = 'Fog'
+          nextState.rushDestinationId = null
+        }
+
+        if (data.action === 'reset') {
+          nextState = {
+            virtualTime: currentTime.toISOString(),
+            activeScenario: null,
+            rushDestinationId: null,
+          }
+        }
+
+        const updatedState = {
+          ...simulationStateKey,
+          ...nextState,
+          updatedAt: currentTime.toISOString(),
+        }
+
+        await send(
+          new PutCommand({
+            TableName: tableName,
+            Item: updatedState,
+          }),
+        )
+
+        return jsonResponse(200, {
+          ...getSimulationState(updatedState),
+          label: 'Simulated state',
+          note: 'Scenario effects are simulated for this demonstration.',
+        })
+      } catch (requestError) {
+        console.error('Could not update simulation state', {
+          errorName: requestError.name,
+          requestId: event.requestContext?.requestId,
+        })
+
+        return jsonResponse(500, {
+          error: 'Simulation controls are temporarily unavailable.',
         })
       }
     }

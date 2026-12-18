@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import MapPanel from './components/MapPanel'
 import RecommendationPanel from './components/RecommendationPanel'
+import SimulationPanel from './components/SimulationPanel'
 import {
   formatReportFreshness,
   getCrowdReportSummary,
@@ -8,6 +9,10 @@ import {
 } from './services/checkins'
 import { getRecommendations } from './services/recommendations'
 import { fetchDrivingRoute } from './services/routing'
+import {
+  getSimulationState,
+  updateSimulation,
+} from './services/simulation'
 
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
 
@@ -36,6 +41,7 @@ function RouteInspector({
   onChooseOrigin,
   crowdReportPanel,
   recommendationPanel,
+  simulationPanel,
   onClearOrigin,
   onClearDestination,
   onRetryRoute,
@@ -83,6 +89,8 @@ function RouteInspector({
         </div>
 
         {recommendationPanel}
+
+        {simulationPanel}
 
         {(origin || selected) && (
           <div className="space-y-3 border-t border-[#edf0eb] pt-4">
@@ -319,6 +327,36 @@ function App() {
   const [recommendationError, setRecommendationError] = useState('')
   const [recommendationRefreshCount, setRecommendationRefreshCount] =
     useState(0)
+  const [simulationState, setSimulationState] = useState(null)
+  const [simulationStatus, setSimulationStatus] = useState('loading')
+  const [simulationError, setSimulationError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadSimulationState() {
+      try {
+        const state = await getSimulationState(controller.signal)
+        setSimulationState(state)
+        setSimulationStatus('idle')
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return
+        }
+
+        setSimulationError(
+          error instanceof TypeError
+            ? 'Could not reach the simulation service.'
+            : error.message,
+        )
+        setSimulationStatus('error')
+      }
+    }
+
+    loadSimulationState()
+
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     if (!origin) {
@@ -361,6 +399,9 @@ function App() {
     origin,
     recommendationIntent,
     recommendationRefreshCount,
+    simulationState?.activeScenario,
+    simulationState?.rushDestinationId,
+    simulationState?.virtualTime,
     selected?.id,
   ])
 
@@ -460,6 +501,27 @@ function App() {
     }
 
     setRouteStatus('idle')
+  }
+
+  async function handleSimulationAction(action) {
+    setSimulationStatus('loading')
+    setSimulationError('')
+
+    try {
+      const state = await updateSimulation(
+        action,
+        action === 'rush' ? selected?.id : undefined,
+      )
+      setSimulationState(state)
+      setSimulationStatus('success')
+    } catch (error) {
+      setSimulationError(
+        error instanceof TypeError
+          ? 'Could not reach the simulation service.'
+          : error.message,
+      )
+      setSimulationStatus('error')
+    }
   }
 
   async function handleSubmitReport(event) {
@@ -588,6 +650,7 @@ function App() {
             reportStatus={reportStatus}
             selectedDestinationId={selected?.id}
             currentTime={currentTime}
+            simulationState={simulationState}
             onOriginSelect={handleSetOrigin}
             onCancelOriginSelection={() => setChoosingOrigin(false)}
           />
@@ -615,6 +678,15 @@ function App() {
                   setRecommendationRefreshCount((count) => count + 1)
                 }
                 onSelect={handleSelectDestination}
+              />
+            }
+            simulationPanel={
+              <SimulationPanel
+                state={simulationState}
+                selected={selected}
+                status={simulationStatus}
+                error={simulationError}
+                onAction={handleSimulationAction}
               />
             }
             crowdReportPanel={

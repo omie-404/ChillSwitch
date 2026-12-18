@@ -18,6 +18,7 @@ import {
 } from '../data/hourlyCrowdProfiles'
 import { estimateCrowd, getCrowdLevel } from '../engine/crowd'
 import { formatReportFreshness } from '../services/checkins'
+import { simulationSettings } from '../config/simulation'
 
 const destinationPositions = destinations.map(({ lat, lng }) => [lat, lng])
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
@@ -115,11 +116,15 @@ function MapPanel({
   reportStatus,
   selectedDestinationId,
   currentTime,
+  simulationState,
   onOriginSelect,
   onCancelOriginSelection,
 }) {
   const [tileError, setTileError] = useState(false)
-  const currentHour = getDelhiHour(new Date(currentTime))
+  const simulatedTime = simulationState?.virtualTime
+  const currentHour = getDelhiHour(
+    simulatedTime ? new Date(simulatedTime) : new Date(currentTime),
+  )
   const nextHour = (currentHour + 1) % 24
   const hourLabel = `${String(currentHour).padStart(2, '0')}:00–${String(nextHour).padStart(2, '0')}:00`
 
@@ -185,7 +190,13 @@ function MapPanel({
             historicalScore,
             reportSummary: placeReportSummary,
           })
-          const shownLevel = getCrowdLevel(estimate.score)
+          const isRushTarget =
+            simulationState?.activeScenario === 'Rush' &&
+            simulationState.rushDestinationId === destination.id
+          const shownScore = isRushTarget
+            ? Math.min(100, estimate.score + simulationSettings.rushCrowdIncrease)
+            : estimate.score
+          const shownLevel = getCrowdLevel(shownScore)
           const levelClass = shownLevel.toLowerCase()
           const isSelected = selectedDestinationId === destination.id
           const reportSource =
@@ -217,9 +228,15 @@ function MapPanel({
                     <span
                       className={`crowd-level-text crowd-level--${levelClass}`}
                     >
-                      {shownLevel} · {estimate.score}/100
+                      {shownLevel} · {shownScore}/100
                     </span>
                   </p>
+                  {isRushTarget && (
+                    <p className="destination-popup-note">
+                      Rush simulation adds {simulationSettings.rushCrowdIncrease}{' '}
+                      crowd points here.
+                    </p>
+                  )}
                   <p className="destination-popup-note">
                     {estimate.confidence.level} confidence · {reportSource}
                   </p>
@@ -254,7 +271,8 @@ function MapPanel({
         className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-xl border border-white/80 bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm"
       >
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
-          Hourly crowd estimate · {hourLabel} Delhi time
+          {simulatedTime ? 'Simulated hourly crowd estimate' : 'Hourly crowd estimate'}{' '}
+          · {hourLabel} Delhi time
         </p>
         <p className="mb-1.5 max-w-48 text-[9px] leading-3 text-[#829087]">
           User-provided hourly estimates, not live headcounts. Recent reports

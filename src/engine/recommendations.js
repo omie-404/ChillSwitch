@@ -99,13 +99,46 @@ function getReasons(candidate) {
     reasons.push(travelReason)
   }
 
+  if (candidate.crowdAdjustment > 0) {
+    reasons.push(
+      `Rush simulation adds ${candidate.crowdAdjustment} crowd points at this place.`,
+    )
+  }
+
   if (candidate.status === 'hours_unverified') {
     reasons.push('Hours not verified; open status is unknown.')
   }
 
   reasons.push(...candidate.suitability.reasons)
 
+  if (candidate.suitabilityAdjustment > 0) {
+    reasons.push(
+      `Fog simulation lowers park suitability by ${candidate.suitabilityAdjustment} points.`,
+    )
+  }
+
   return reasons
+}
+
+function validateAdjustments(adjustments, name) {
+  if (
+    !adjustments ||
+    typeof adjustments !== 'object' ||
+    Array.isArray(adjustments)
+  ) {
+    throw new TypeError(`${name} must be provided as an object.`)
+  }
+
+  for (const [destinationId, value] of Object.entries(adjustments)) {
+    if (
+      !destinationData.some((destination) => destination.id === destinationId) ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > 100
+    ) {
+      throw new RangeError(`${name} contains an invalid destination adjustment.`)
+    }
+  }
 }
 
 function compareCandidates(left, right) {
@@ -130,6 +163,8 @@ export function getRecommendations({
   origin = null,
   travelMinutesByDestination = {},
   crowdScores = {},
+  crowdAdjustments = {},
+  suitabilityAdjustments = {},
   intent = null,
   excludeDestinationId = null,
 } = {}) {
@@ -152,6 +187,9 @@ export function getRecommendations({
   if (!crowdScores || typeof crowdScores !== 'object' || Array.isArray(crowdScores)) {
     throw new TypeError('Crowd scores must be provided as an object.')
   }
+
+  validateAdjustments(crowdAdjustments, 'Crowd adjustments')
+  validateAdjustments(suitabilityAdjustments, 'Suitability adjustments')
 
   if (intent !== null && !intentCategories[intent]) {
     throw new TypeError(`Unsupported visit intent: ${intent}.`)
@@ -177,21 +215,29 @@ export function getRecommendations({
       travelMinutesByDestination,
     )
     const arrivalTime = getArrivalTime(departureTime, travel.minutes)
-    const suitability = evaluateSuitability(destination, {
+    const baseSuitability = evaluateSuitability(destination, {
       arrivalTime,
       intent,
     })
 
-    if (suitability.availability === 'closed') {
+    if (baseSuitability.availability === 'closed') {
       continue
     }
 
     const arrivalHour = getDelhiHour(arrivalTime)
     const hasProvidedCrowdScore = Object.hasOwn(crowdScores, destination.id)
-    const crowdScore = hasProvidedCrowdScore
+    const baseCrowdScore = hasProvidedCrowdScore
       ? crowdScores[destination.id]
       : getHourlyCrowdScore(destination.id, arrivalHour)
-    validateCrowdScore(crowdScore, destination.name)
+    validateCrowdScore(baseCrowdScore, destination.name)
+    const crowdAdjustment = crowdAdjustments[destination.id] ?? 0
+    const crowdScore = Math.min(100, baseCrowdScore + crowdAdjustment)
+    const suitabilityAdjustment =
+      suitabilityAdjustments[destination.id] ?? 0
+    const suitability = {
+      ...baseSuitability,
+      score: Math.max(0, baseSuitability.score - suitabilityAdjustment),
+    }
 
     const score = Math.round(
       (recommendationWeights.crowd * (100 - crowdScore)) +
@@ -202,10 +248,12 @@ export function getRecommendations({
       destination,
       arrivalTime,
       crowdScore,
+      crowdAdjustment,
       crowdScoreSource:
         hasProvidedCrowdScore ? 'provided_estimate' : 'user_provided_hourly_profile',
       travel,
       suitability,
+      suitabilityAdjustment,
       status: getCandidateStatus(suitability),
       score,
     })
@@ -219,12 +267,14 @@ export function getRecommendations({
       destination: candidate.destination,
       score: candidate.score,
       crowdScore: candidate.crowdScore,
+      crowdAdjustment: candidate.crowdAdjustment,
       crowdScoreSource: candidate.crowdScoreSource,
       travelMinutes: candidate.travel.minutes,
       travelTimeSource: candidate.travel.source,
       arrivalTime: candidate.arrivalTime,
       status: candidate.status,
       suitability: candidate.suitability,
+      suitabilityAdjustment: candidate.suitabilityAdjustment,
       reasons: getReasons(candidate),
     }))
 }
