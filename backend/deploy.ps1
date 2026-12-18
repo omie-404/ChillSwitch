@@ -833,8 +833,8 @@ if ($IncludeWeatherPipeline) {
         Action = 'sts:AssumeRole'
         Condition = @{
           StringEquals = @{ 'aws:SourceAccount' = $identity.Account }
-          ArnLike = @{
-            'aws:SourceArn' = "arn:aws:scheduler:${region}:$($identity.Account):schedule/default/$weatherScheduleName"
+          ArnEquals = @{
+            'aws:SourceArn' = "arn:aws:scheduler:${region}:$($identity.Account):schedule-group/default"
           }
         }
       }
@@ -864,6 +864,13 @@ if ($IncludeWeatherPipeline) {
     ) | Out-Null
     $script:state.WeatherSchedulerRoleCreated = $true
     Save-State
+  } else {
+    Invoke-Aws @(
+      'iam', 'update-assume-role-policy',
+      '--role-name', $weatherSchedulerRoleName,
+      '--policy-document', $weatherSchedulerTrustFile,
+      '--profile', $profile
+    ) | Out-Null
   }
 
   Invoke-Aws @(
