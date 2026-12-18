@@ -300,7 +300,7 @@ function App() {
   const [selectedCrowdLevel, setSelectedCrowdLevel] = useState('Yellow')
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [reportRefreshCount, setReportRefreshCount] = useState(0)
-  const [currentTime, setCurrentTime] = useState(0)
+  const [currentTime, setCurrentTime] = useState(() => Date.now())
   const [origin, setOrigin] = useState(null)
   const [route, setRoute] = useState(null)
   const [routeStatus, setRouteStatus] = useState('idle')

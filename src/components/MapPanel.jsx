@@ -12,9 +12,12 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import { destinations } from '../data/destinations'
+import {
+  getDelhiHour,
+  getHourlyCrowdScore,
+} from '../data/hourlyCrowdProfiles'
 import { estimateCrowd, getCrowdLevel } from '../engine/crowd'
 import { formatReportFreshness } from '../services/checkins'
-import { getCrowdMetrics } from '../utils/destinationMetrics'
 
 const destinationPositions = destinations.map(({ lat, lng }) => [lat, lng])
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
@@ -116,6 +119,9 @@ function MapPanel({
   onCancelOriginSelection,
 }) {
   const [tileError, setTileError] = useState(false)
+  const currentHour = getDelhiHour(new Date(currentTime))
+  const nextHour = (currentHour + 1) % 24
+  const hourLabel = `${String(currentHour).padStart(2, '0')}:00–${String(nextHour).padStart(2, '0')}:00`
 
   function handleMarkerClick(destination) {
     if (onSelect) {
@@ -169,7 +175,10 @@ function MapPanel({
           />
         )}
         {destinations.map((destination) => {
-          const historicalScore = getCrowdMetrics(destination).percentage
+          const historicalScore = getHourlyCrowdScore(
+            destination.id,
+            currentHour,
+          )
           const placeReportSummary =
             reportSummary?.placeId === destination.id ? reportSummary : null
           const estimate = estimateCrowd({
@@ -217,6 +226,10 @@ function MapPanel({
                   <p className="destination-popup-note">
                     {estimate.confidence.reason}
                   </p>
+                  <p className="destination-popup-note">
+                    User-provided hourly profile · {hourLabel} Delhi time:{' '}
+                    {historicalScore}/100.
+                  </p>
                   {estimate.reasons.map((reason) => (
                     <p className="destination-popup-note" key={reason}>
                       {reason}
@@ -241,11 +254,11 @@ function MapPanel({
         className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-xl border border-white/80 bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm"
       >
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
-          Estimated crowd index
+          Hourly crowd estimate · {hourLabel} Delhi time
         </p>
         <p className="mb-1.5 max-w-48 text-[9px] leading-3 text-[#829087]">
-          Illustrative profile estimates, not live headcounts. Reports load for
-          the selected place.
+          User-provided hourly estimates, not live headcounts. Recent reports
+          load for the selected place.
         </p>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {crowdLevels.map((level) => (

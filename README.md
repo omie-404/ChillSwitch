@@ -14,13 +14,15 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
   area-with-varying-hours records are distinguished.
 - Phase 6: Pure JavaScript crowd estimator implemented and tested. It combines
   an estimated profile score with optional visitor reports and external signals.
-- Phase 6 map integration: all 18 markers use the deterministic crowd engine.
-  The selected destination also blends its recent visitor reports when loaded.
+- Phase 6 map integration: all 18 markers use the deterministic crowd engine
+  with user-provided 24-hour profiles; the selected destination also blends its
+  recent visitor reports when loaded.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
-- Baseline load values are placeholders associated with Google Maps "Popular Times"
-  observations; the observations and their collection date have not been verified.
-- Map colours are engine-derived estimates from unverified profile inputs and,
+- Previous baseline load values are placeholders associated with Google Maps
+  "Popular Times" observations; those observations and their collection date
+  have not been verified.
+- Map colours are hour-aware engine estimates from user-provided profiles and,
   for the selected place, recent reports; they are not live occupancy.
 - OpenStreetMap requires visible attribution; the map credits OpenStreetMap contributors.
 - Crowd information is labeled as an estimate, visitor report, or simulation;
@@ -62,26 +64,27 @@ names, types, capacities, coordinates, and baseline load values are from the
 project reference dataset. The baseline load values are placeholders associated
 with Google Maps "Popular Times" observations; no per-destination observation
 records or collection date have been verified. Google describes Popular Times
-as relative popularity for a place, not a count of visitors. Therefore the
-current map levels are estimates from placeholder profile inputs, optionally
-blended with recent reports for the selected place; they are not measured crowd
-levels or occupancy. The internal percentage calculation is not displayed as
-an occupancy percentage. Verified per-hour demand profiles are not available,
-so these scores do not represent time-specific forecasts.
+as relative popularity for a place, not a count of visitors. The current map
+uses the user-provided 24-hour estimates in
+`src/data/hourlyCrowdProfiles.js`. It selects the current hour in the
+`Asia/Kolkata` timezone and passes that score to the deterministic crowd engine.
+The selected destination's recent visitor reports are blended when available.
+These are hour-aware estimates, not measured crowd levels, headcounts, or live
+sensor data. The profile author and basis are user-provided, not independently
+verified; do not describe the hourly values as published historical data.
 
-The reference capacities are static values in `src/data/destinations.js`.
-Changing a capacity changes the illustrative profile score and resulting map
-estimate; verify its source before treating it as factual.
+The reference capacities remain static metadata in
+`src/data/destinations.js`; they do not determine the new hourly profile score.
 
-The Phase 6 crowd engine is in `src/engine/crowd.js`; numeric weights,
+The Phase 6 crowd engine is in `src/engine/crowd.js`; the hourly user-provided
+profile dataset and Delhi-time helper are in `src/data/hourlyCrowdProfiles.js`.
+Numeric weights,
 crowd-level score mappings, score thresholds, and confidence thresholds are in
-`src/config/weights.js`. Each map marker uses the destination's existing
-baseline load-to-capacity ratio as an illustrative profile score from 0 to 100.
-This is not a verified historical profile or a measured occupancy percentage.
-When a destination is selected, its existing visitor-report summary is blended
-into that place's estimate; visitor reports are not fetched for all 18 places.
-The map popup shows the estimated index, confidence, contributing inputs, and
-report freshness or availability.
+`src/config/weights.js`. Each map marker uses the user-provided score for the
+current Delhi hour. The map legend shows the active hourly interval; a popup
+shows the hourly profile score, combined estimate, confidence, contributing
+inputs, and report freshness or availability. Visitor reports are not fetched
+for all 18 places.
 
 The initial profile/reports/external weights are 60%/30%/10%. If an input is
 missing, the remaining weights are normalized so a missing signal is not
