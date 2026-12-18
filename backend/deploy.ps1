@@ -12,6 +12,7 @@ $lambdaLogGroup = "/aws/lambda/$functionName"
 $statePath = Join-Path $PSScriptRoot 'deployment-info.json'
 $buildPath = Join-Path $PSScriptRoot '.build'
 $zipPath = Join-Path $buildPath 'chillswitch-checkins.zip'
+$projectRoot = Split-Path -Parent $PSScriptRoot
 $awsPath = Join-Path $env:LOCALAPPDATA 'Programs\Amazon\AWSCLIV2\aws.exe'
 
 if (-not (Test-Path $awsPath)) {
@@ -143,9 +144,13 @@ if (Test-Path $statePath) {
     IntegrationCreated = $false
     GetRouteCreated = $false
     PostRouteCreated = $false
+    RecommendRouteCreated = $false
+    StateRouteCreated = $false
     StageCreated = $false
     GetPermissionCreated = $false
     PostPermissionCreated = $false
+    RecommendPermissionCreated = $false
+    StatePermissionCreated = $false
     LambdaCreated = $false
     LambdaLogGroupCreated = $false
     RoleCreated = $false
@@ -163,9 +168,13 @@ $stateDefaults = @{
   IntegrationCreated = $false
   GetRouteCreated = $false
   PostRouteCreated = $false
+  RecommendRouteCreated = $false
+  StateRouteCreated = $false
   StageCreated = $false
   GetPermissionCreated = $false
   PostPermissionCreated = $false
+  RecommendPermissionCreated = $false
+  StatePermissionCreated = $false
   LambdaCreated = $false
   LambdaLogGroupCreated = $false
   RoleCreated = $false
@@ -318,7 +327,7 @@ $runtimePolicy = @{
   Statement = @(
     @{
       Effect = 'Allow'
-      Action = @('dynamodb:PutItem', 'dynamodb:Query')
+      Action = @('dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:Query')
       Resource = $policyArn
     },
     @{
@@ -381,9 +390,29 @@ if (Test-Path $buildPath) {
   Remove-Item -Path $buildPath -Recurse -Force
 }
 New-Item -Path $buildPath -ItemType Directory | Out-Null
-Copy-Item -Path (Join-Path $PSScriptRoot 'handler.mjs') -Destination $buildPath
+$lambdaHandlerPath = Join-Path $buildPath 'backend'
+New-Item -Path $lambdaHandlerPath -ItemType Directory | Out-Null
+Copy-Item -Path (Join-Path $PSScriptRoot 'handler.mjs') -Destination $lambdaHandlerPath
 Copy-Item -Path (Join-Path $PSScriptRoot 'package.json') -Destination $buildPath
 Copy-Item -Path (Join-Path $PSScriptRoot 'package-lock.json') -Destination $buildPath
+
+$sharedFiles = @(
+  'src\config\weights.js',
+  'src\data\destinations.js',
+  'src\data\hourlyCrowdProfiles.js',
+  'src\engine\crowd.js',
+  'src\engine\recommendations.js',
+  'src\engine\suitability.js',
+  'src\utils\destinationMetrics.js'
+)
+
+foreach ($relativePath in $sharedFiles) {
+  $sourcePath = Join-Path $projectRoot $relativePath
+  $destinationPath = Join-Path $buildPath $relativePath
+  $destinationDirectory = Split-Path -Parent $destinationPath
+  New-Item -Path $destinationDirectory -ItemType Directory -Force | Out-Null
+  Copy-Item -Path $sourcePath -Destination $destinationPath
+}
 
 Push-Location $buildPath
 try {
@@ -408,7 +437,9 @@ $role = Invoke-Aws @(
 Start-Sleep -Seconds 10
 
 $lambdaConfiguration = @{
-  Variables = @{ CHECKINS_TABLE = $tableName }
+  Variables = @{
+    CHECKINS_TABLE = $tableName
+  }
 }
 $lambdaConfigurationFile = Write-CliJson 'lambda-environment.json' $lambdaConfiguration
 
@@ -426,7 +457,7 @@ if (-not $script:state.LambdaCreated) {
     'lambda', 'create-function',
     '--function-name', $functionName,
     '--runtime', 'nodejs22.x',
-    '--handler', 'handler.handler',
+    '--handler', 'backend/handler.handler',
     '--role', $role,
     '--timeout', '5',
     '--memory-size', '128',
@@ -449,6 +480,23 @@ if (-not $script:state.LambdaCreated) {
     '--output', 'json'
   ) | Out-Null
 }
+
+Invoke-Aws @(
+  'lambda', 'wait', 'function-updated',
+  '--function-name', $functionName,
+  '--profile', $profile,
+  '--region', $region
+) | Out-Null
+
+Invoke-Aws @(
+  'lambda', 'update-function-configuration',
+  '--function-name', $functionName,
+  '--handler', 'backend/handler.handler',
+  '--environment', $lambdaConfigurationFile,
+  '--profile', $profile,
+  '--region', $region,
+  '--output', 'json'
+) | Out-Null
 
 $corsConfiguration = @{
   AllowOrigins = @('http://localhost:5173', 'http://127.0.0.1:5173')
@@ -537,6 +585,45 @@ foreach ($method in @('GET', 'POST')) {
   Save-State
 }
 
+$additionalRoutes = @(
+  @{
+    RouteKey = 'GET /recommend'
+    StateProperty = 'RecommendRouteCreated'
+  },
+  @{
+    RouteKey = 'GET /state'
+    StateProperty = 'StateRouteCreated'
+  }
+)
+
+foreach ($route in $additionalRoutes) {
+  $existingRoute = @(
+    $routes.Items | Where-Object { $_.RouteKey -eq $route.RouteKey }
+  )
+
+  if ($existingRoute.Count -gt 0) {
+    if ($existingRoute[0].Target -ne "integrations/$($integration.IntegrationId)") {
+      throw "Route $($route.RouteKey) is attached to an unexpected integration."
+    }
+
+    $script:state[$route.StateProperty] = $true
+    Save-State
+    continue
+  }
+
+  Invoke-Aws @(
+    'apigatewayv2', 'create-route',
+    '--api-id', $api.ApiId,
+    '--route-key', $route.RouteKey,
+    '--target', "integrations/$($integration.IntegrationId)",
+    '--profile', $profile,
+    '--region', $region,
+    '--output', 'json'
+  ) | Out-Null
+  $script:state[$route.StateProperty] = $true
+  Save-State
+}
+
 $stages = Invoke-Aws @(
   'apigatewayv2', 'get-stages',
   '--api-id', $api.ApiId,
@@ -567,6 +654,14 @@ $routeSettings = @{
     ThrottlingRateLimit = 1
   }
   'POST /checkins' = @{
+    ThrottlingBurstLimit = 2
+    ThrottlingRateLimit = 1
+  }
+  'GET /recommend' = @{
+    ThrottlingBurstLimit = 2
+    ThrottlingRateLimit = 1
+  }
+  'GET /state' = @{
     ThrottlingBurstLimit = 2
     ThrottlingRateLimit = 1
   }
@@ -605,6 +700,41 @@ foreach ($method in @('GET', 'POST')) {
   Save-State
 }
 
+$additionalPermissions = @(
+  @{
+    Method = 'GET'
+    Path = 'recommend'
+    StatementId = 'AllowChillSwitchApiGatewayGetRecommend'
+    StateProperty = 'RecommendPermissionCreated'
+  },
+  @{
+    Method = 'GET'
+    Path = 'state'
+    StatementId = 'AllowChillSwitchApiGatewayGetState'
+    StateProperty = 'StatePermissionCreated'
+  }
+)
+
+foreach ($permission in $additionalPermissions) {
+  if ($script:state[$permission.StateProperty]) {
+    continue
+  }
+
+  $sourceArn = "arn:aws:execute-api:${region}:${accountId}:$($api.ApiId)/*/$($permission.Method)/$($permission.Path)"
+  Invoke-Aws @(
+    'lambda', 'add-permission',
+    '--function-name', $functionName,
+    '--statement-id', $permission.StatementId,
+    '--action', 'lambda:InvokeFunction',
+    '--principal', 'apigateway.amazonaws.com',
+    '--source-arn', $sourceArn,
+    '--profile', $profile,
+    '--region', $region
+  ) | Out-Null
+  $script:state[$permission.StateProperty] = $true
+  Save-State
+}
+
 $script:state | ConvertTo-Json -Depth 8 |
   Set-Content -Path $statePath -Encoding utf8
 
@@ -614,5 +744,7 @@ if (Test-Path $buildPath) {
 
 Write-Output "Deployment complete in $region."
 Write-Output "Check-ins API: https://$($api.ApiId).execute-api.$region.amazonaws.com/checkins"
+Write-Output "Recommendations API: https://$($api.ApiId).execute-api.$region.amazonaws.com/recommend"
+Write-Output "Simulation state API: https://$($api.ApiId).execute-api.$region.amazonaws.com/state"
 Write-Output 'Allowed CORS origins: http://localhost:5173, http://127.0.0.1:5173'
 Write-Output "Deployment resource state: $statePath"

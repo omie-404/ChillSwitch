@@ -23,6 +23,10 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 8: A deterministic recommendation engine filters by visit intent,
   excludes known-closed destinations, ranks up to three alternatives using
   estimated crowd and suitability, and explains each result.
+- Phase 9 (local implementation only): The existing Lambda handler now has
+  tested `/recommend` and `/state` routes that import the shared engine and
+  read the simulation item from the existing `CheckIns` table. Deployment is
+  still pending explicit approval.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Previous baseline load values are placeholders associated with Google Maps
@@ -61,7 +65,8 @@ Open the local address printed in the terminal, usually `http://localhost:5173`.
 - `npm run build` checks and creates a production build in `dist`.
 - `npm run lint` checks the JavaScript code.
 - `npm test` tests crowd thresholds, travel-time calculations, route parsing,
-  arrival suitability, recommendation ranking, and the check-in API client.
+  arrival suitability, recommendation ranking, the check-in API, and backend
+  route behavior.
 
 The frontend uses React, Vite, Tailwind CSS, Leaflet, and React Leaflet. The map
 uses OpenStreetMap tiles and requires an internet connection. OpenStreetMap
@@ -143,7 +148,33 @@ labeled as such. Callers may provide a crowd-score map to pass through other
 estimated signals, such as a future combined crowd-engine score. Those values
 must already correspond to each destination's estimated arrival time. Phase 8
 is engine-only; recommendation results are not yet shown in the map UI or
-connected to AWS.
+shown to visitors in the deployed app.
+
+## Backend recommendation and state routes
+
+The local Lambda handler supports `GET /recommend` and `GET /state` while
+keeping the existing `GET` and `POST /checkins` routes. `/recommend` requires
+`originLat` and `originLng`; optional query parameters are `intent`,
+`departureTime` (ISO date-time), and `excludeDestinationId`. It invokes the
+same recommendation and suitability modules used by the frontend, packaged
+from `src/` by `backend/deploy.ps1`. Crowd inputs remain the user-provided
+hourly estimates; recommendations are not live occupancy readings.
+
+`/state` reads the reserved `placeId = "__SIM__"` and `reportKey = "STATE"` item
+from the existing `CheckIns` table. Before simulation controls create that
+item, the route reports that the simulation is uninitialized instead of
+inventing a stored virtual clock. `/recommend` then uses wall-clock time unless
+an explicit departure time is supplied. When a virtual clock is present and
+the request does not override it, recommendations use that clock.
+
+These routes and Lambda packaging changes are currently local code only. The
+deployed API still exposes its existing check-in routes until the user approves
+an AWS deployment group. Deploying later will update the existing Lambda and
+HTTP API, grant that Lambda `GetItem` on the existing table, and add two
+throttled routes; it will not create another API or table. The backend rollback
+script removes only the recommendation/state routes and their invoke
+permissions, leaving the shared check-in API, Lambda, table, role, and logs in
+place.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,

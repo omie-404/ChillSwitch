@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
+  intentCategories,
+} from '../src/config/weights.js'
+import {
+  GetCommand,
   DynamoDBDocumentClient,
   PutCommand,
   QueryCommand,
 } from '@aws-sdk/lib-dynamodb'
+import { getRecommendations } from '../src/engine/recommendations.js'
 
 const validPlaceIds = new Set([
   'red-fort',
@@ -33,6 +38,19 @@ const reportTtlSeconds = 24 * 60 * 60
 const minimumReportsForSignal = 3
 const maximumReportsPerResponse = 100
 const maximumBodyBytes = 1024
+const simulationStateKey = {
+  placeId: '__SIM__',
+  reportKey: 'STATE',
+}
+const allowedRecommendationParameters = new Set([
+  'originLat',
+  'originLng',
+  'intent',
+  'departureTime',
+  'excludeDestinationId',
+])
+const isoDateTimePattern =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i
 
 function jsonResponse(statusCode, body) {
   return {
@@ -176,6 +194,116 @@ function validatePlaceId(placeId) {
   return typeof placeId === 'string' && validPlaceIds.has(placeId)
 }
 
+function getSimulationState(item) {
+  if (!item) {
+    return {
+      initialized: false,
+      virtualTime: null,
+      activeScenario: null,
+      updatedAt: null,
+    }
+  }
+
+  if (
+    typeof item.virtualTime !== 'string' ||
+    !Number.isFinite(new Date(item.virtualTime).getTime()) ||
+    (item.activeScenario !== undefined &&
+      item.activeScenario !== null &&
+      typeof item.activeScenario !== 'string') ||
+    typeof item.updatedAt !== 'string'
+  ) {
+    throw new TypeError('The stored simulation state is invalid.')
+  }
+
+  return {
+    initialized: true,
+    virtualTime: new Date(item.virtualTime).toISOString(),
+    activeScenario: item.activeScenario ?? null,
+    updatedAt: item.updatedAt,
+  }
+}
+
+function parseRecommendationParameters(queryParameters) {
+  const parameters = queryParameters ?? {}
+
+  if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+    return { error: 'Recommendation parameters are invalid.' }
+  }
+
+  if (
+    Object.keys(parameters).some(
+      (key) => !allowedRecommendationParameters.has(key),
+    )
+  ) {
+    return {
+      error:
+        'Use only originLat, originLng, intent, departureTime, and excludeDestinationId.',
+    }
+  }
+
+  const originLat =
+    typeof parameters.originLat === 'string' &&
+    parameters.originLat.trim() !== ''
+      ? Number(parameters.originLat)
+      : Number.NaN
+  const originLng =
+    typeof parameters.originLng === 'string' &&
+    parameters.originLng.trim() !== ''
+      ? Number(parameters.originLng)
+      : Number.NaN
+
+  if (
+    parameters.originLat === undefined ||
+    parameters.originLng === undefined ||
+    !Number.isFinite(originLat) ||
+    !Number.isFinite(originLng) ||
+    Math.abs(originLat) > 90 ||
+    Math.abs(originLng) > 180
+  ) {
+    return {
+      error: 'Provide valid originLat and originLng coordinates.',
+    }
+  }
+
+  if (
+    parameters.departureTime !== undefined &&
+    (typeof parameters.departureTime !== 'string' ||
+      !isoDateTimePattern.test(parameters.departureTime) ||
+      !Number.isFinite(new Date(parameters.departureTime).getTime()))
+  ) {
+    return { error: 'departureTime must be a valid ISO date-time.' }
+  }
+
+  if (
+    parameters.intent !== undefined &&
+    !Object.hasOwn(intentCategories, parameters.intent)
+  ) {
+    return {
+      error: 'intent must be peaceful, historical, shopping, or evening.',
+    }
+  }
+
+  if (
+    parameters.excludeDestinationId !== undefined &&
+    !validatePlaceId(parameters.excludeDestinationId)
+  ) {
+    return {
+      error: 'excludeDestinationId must match a supported destination.',
+    }
+  }
+
+  return {
+    data: {
+      origin: { lat: originLat, lng: originLng },
+      intent: parameters.intent ?? null,
+      departureTime: parameters.departureTime
+        ? new Date(parameters.departureTime)
+        : null,
+      excludeDestinationId: parameters.excludeDestinationId ?? null,
+    },
+  }
+}
+
 export function createHandler({
   send,
   tableName,
@@ -197,6 +325,86 @@ export function createHandler({
 
     const method = event.requestContext?.http?.method ?? ''
     const path = event.rawPath ?? ''
+
+    if (method === 'GET' && path === '/state') {
+      try {
+        const result = await send(
+          new GetCommand({
+            TableName: tableName,
+            Key: simulationStateKey,
+          }),
+        )
+        const state = getSimulationState(result.Item)
+
+        return jsonResponse(200, {
+          ...state,
+          label: 'Simulated state',
+          note: state.initialized
+            ? 'The virtual clock and scenario are stored in DynamoDB.'
+            : 'No simulation state is stored yet.',
+        })
+      } catch (requestError) {
+        console.error('Could not load simulation state', {
+          errorName: requestError.name,
+          requestId: event.requestContext?.requestId,
+        })
+
+        return jsonResponse(500, {
+          error: 'Simulation state is temporarily unavailable.',
+        })
+      }
+    }
+
+    if (method === 'GET' && path === '/recommend') {
+      const { data, error } = parseRecommendationParameters(
+        event.queryStringParameters,
+      )
+
+      if (error) {
+        return jsonResponse(400, { error })
+      }
+
+      try {
+        const result = await send(
+          new GetCommand({
+            TableName: tableName,
+            Key: simulationStateKey,
+          }),
+        )
+        const state = getSimulationState(result.Item)
+        const departureTime =
+          data.departureTime ??
+          (state.virtualTime ? new Date(state.virtualTime) : now())
+        const recommendations = getRecommendations({
+          departureTime,
+          origin: data.origin,
+          intent: data.intent,
+          excludeDestinationId: data.excludeDestinationId,
+        })
+
+        return jsonResponse(200, {
+          recommendations,
+          generatedAt: now().toISOString(),
+          departureTime: departureTime.toISOString(),
+          clockSource: data.departureTime
+            ? 'request'
+            : state.initialized
+              ? 'simulation'
+              : 'wall_clock',
+          dataNote:
+            'Crowd values use user-provided hourly estimates for the expected arrival hour; they are not live occupancy measurements.',
+        })
+      } catch (requestError) {
+        console.error('Could not create recommendations', {
+          errorName: requestError.name,
+          requestId: event.requestContext?.requestId,
+        })
+
+        return jsonResponse(500, {
+          error: 'Recommendations are temporarily unavailable.',
+        })
+      }
+    }
 
     if (path !== '/checkins') {
       return jsonResponse(404, { error: 'Route not found.' })

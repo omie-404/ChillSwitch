@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { GetCommand } from '@aws-sdk/lib-dynamodb'
 import { createHandler } from './handler.mjs'
 
 const fixedDate = new Date('2026-12-18T00:00:00.000Z')
@@ -23,6 +24,163 @@ function makeEvent({ method = 'POST', path = '/checkins', ...values } = {}) {
     ...values,
   }
 }
+
+test('returns an uninitialized simulation state without inventing a clock', async () => {
+  let command
+  const handle = makeHandler(async (request) => {
+    command = request
+    return {}
+  })
+
+  const response = await handle(makeEvent({ method: 'GET', path: '/state' }))
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.ok(command instanceof GetCommand)
+  assert.equal(command.input.TableName, 'CheckIns')
+  assert.deepEqual(command.input.Key, {
+    placeId: '__SIM__',
+    reportKey: 'STATE',
+  })
+  assert.equal(body.initialized, false)
+  assert.equal(body.virtualTime, null)
+  assert.equal(body.activeScenario, null)
+  assert.equal(body.label, 'Simulated state')
+})
+
+test('returns the saved virtual clock and scenario from the shared table', async () => {
+  const handle = makeHandler(async () => ({
+    Item: {
+      virtualTime: '2026-12-22T06:00:00.000Z',
+      activeScenario: 'Rush',
+      updatedAt: '2026-12-22T05:55:00.000Z',
+    },
+  }))
+
+  const response = await handle(makeEvent({ method: 'GET', path: '/state' }))
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(body.initialized, true)
+  assert.equal(body.virtualTime, '2026-12-22T06:00:00.000Z')
+  assert.equal(body.activeScenario, 'Rush')
+})
+
+test('returns recommendations using validated origin and hourly estimate data', async () => {
+  let command
+  const handle = makeHandler(async (request) => {
+    command = request
+    return {}
+  })
+
+  const response = await handle(
+    makeEvent({
+      method: 'GET',
+      path: '/recommend',
+      queryStringParameters: {
+        originLat: '28.6139',
+        originLng: '77.209',
+        intent: 'historical',
+        departureTime: '2026-12-22T06:00:00.000Z',
+        excludeDestinationId: 'red-fort',
+      },
+    }),
+  )
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.ok(command instanceof GetCommand)
+  assert.equal(body.clockSource, 'request')
+  assert.equal(body.departureTime, '2026-12-22T06:00:00.000Z')
+  assert.equal(body.recommendations.length, 3)
+  assert.equal(
+    body.recommendations.some(
+      ({ destination }) => destination.id === 'red-fort',
+    ),
+    false,
+  )
+  assert.ok(
+    body.recommendations.every(
+      ({ crowdScoreSource }) =>
+        crowdScoreSource === 'user_provided_hourly_profile',
+    ),
+  )
+  assert.match(body.dataNote, /not live occupancy measurements/)
+})
+
+test('uses saved simulation time for recommendations when no time is supplied', async () => {
+  const handle = makeHandler(async () => ({
+    Item: {
+      virtualTime: '2026-12-22T06:00:00.000Z',
+      activeScenario: null,
+      updatedAt: '2026-12-22T05:55:00.000Z',
+    },
+  }))
+
+  const response = await handle(
+    makeEvent({
+      method: 'GET',
+      path: '/recommend',
+      queryStringParameters: {
+        originLat: '28.6139',
+        originLng: '77.209',
+      },
+    }),
+  )
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(body.clockSource, 'simulation')
+  assert.equal(body.departureTime, '2026-12-22T06:00:00.000Z')
+})
+
+test('rejects invalid recommendation query parameters before reading state', async () => {
+  let sendCount = 0
+  const handle = makeHandler(async () => {
+    sendCount += 1
+    return {}
+  })
+  const invalidCases = [
+    { originLat: '91', originLng: '77' },
+    { originLat: '', originLng: '77' },
+    { originLat: '28', originLng: '77', intent: 'unverified' },
+    { originLat: '28', originLng: '77', extra: 'field' },
+    { originLat: '28', originLng: '77', excludeDestinationId: 'unknown' },
+    { originLat: '28', originLng: '77', departureTime: 'not-a-date' },
+    { originLat: '28', originLng: '77', departureTime: '2026-12-22' },
+  ]
+
+  for (const queryStringParameters of invalidCases) {
+    const response = await handle(
+      makeEvent({
+        method: 'GET',
+        path: '/recommend',
+        queryStringParameters,
+      }),
+    )
+
+    assert.equal(response.statusCode, 400)
+  }
+
+  assert.equal(sendCount, 0)
+})
+
+test('returns explicit server errors when simulation state cannot be read', async () => {
+  const previousError = console.error
+  console.error = () => {}
+
+  try {
+    const handle = makeHandler(async () => {
+      throw new Error('private database detail')
+    })
+    const response = await handle(makeEvent({ method: 'GET', path: '/state' }))
+
+    assert.equal(response.statusCode, 500)
+    assert.equal(response.body.includes('private database detail'), false)
+  } finally {
+    console.error = previousError
+  }
+})
 
 test('stores a valid check-in with a bounded expiry and no user identity', async () => {
   let command

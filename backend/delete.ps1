@@ -6,11 +6,11 @@ $statePath = Join-Path $PSScriptRoot 'deployment-info.json'
 $awsPath = Join-Path $env:LOCALAPPDATA 'Programs\Amazon\AWSCLIV2\aws.exe'
 
 if (-not (Test-Path $statePath)) {
-  throw 'Deployment state was not found. No AWS resources were deleted.'
+  throw 'Deployment state was not found. No API routes were removed.'
 }
 
 if (-not (Test-Path $awsPath)) {
-  throw 'AWS CLI v2 was not found. No AWS resources were deleted.'
+  throw 'AWS CLI v2 was not found. No API routes were removed.'
 }
 
 $state = Get-Content -Path $statePath -Raw | ConvertFrom-Json
@@ -42,80 +42,77 @@ $identity = Invoke-Aws @(
 )
 
 if ($identity -ne $state.AccountId -or $state.Region -ne 'ap-south-1') {
-  throw 'The active AWS account or saved region does not match this deployment. No resources were deleted.'
+  throw 'The active AWS account or saved region does not match this deployment. No API routes were removed.'
 }
 
-$confirmation = Read-Host "Type DELETE CHILLSWITCH RESOURCES to remove this deployment in $($state.Region)"
-if ($confirmation -cne 'DELETE CHILLSWITCH RESOURCES') {
-  Write-Output 'No resources were deleted.'
+$confirmation = Read-Host 'Type REMOVE RECOMMENDATION ROUTES to remove only /recommend and /state'
+if ($confirmation -cne 'REMOVE RECOMMENDATION ROUTES') {
+  Write-Output 'No API routes were removed.'
   exit 0
 }
 
-if ($state.ApiCreated -and $state.ApiId) {
-  Invoke-Aws @(
-    'apigatewayv2', 'delete-api',
+if ($state.ApiId) {
+  $routes = Invoke-Aws @(
+    'apigatewayv2', 'get-routes',
     '--api-id', $state.ApiId,
     '--profile', $profile,
-    '--region', $state.Region
-  ) | Out-Null
-  Write-Output "Deleted API Gateway API $($state.ApiId), including its routes, integration, and default stage."
+    '--region', $state.Region,
+    '--output', 'json'
+  ) | ConvertFrom-Json
+
+  foreach ($routeKey in @('GET /recommend', 'GET /state')) {
+    $route = @($routes.Items | Where-Object { $_.RouteKey -eq $routeKey })
+
+    if ($route.Count -gt 0) {
+      if ($route[0].Target -ne "integrations/$($state.IntegrationId)") {
+        throw "Route $routeKey is attached to an unexpected integration. It was not removed."
+      }
+
+      Invoke-Aws @(
+        'apigatewayv2', 'delete-route',
+        '--api-id', $state.ApiId,
+        '--route-id', $route[0].RouteId,
+        '--profile', $profile,
+        '--region', $state.Region
+      ) | Out-Null
+      Write-Output "Removed API route $routeKey."
+    }
+  }
 }
 
-if ($state.LambdaCreated) {
+$permissions = @(
+  @{
+    StateProperty = 'RecommendPermissionCreated'
+    StatementId = 'AllowChillSwitchApiGatewayGetRecommend'
+  },
+  @{
+    StateProperty = 'StatePermissionCreated'
+    StatementId = 'AllowChillSwitchApiGatewayGetState'
+  }
+)
+
+foreach ($permission in $permissions) {
+  $permissionState = $state.PSObject.Properties[$permission.StateProperty]
+
+  if ($null -eq $permissionState -or -not $permissionState.Value) {
+    continue
+  }
+
   Invoke-Aws @(
-    'lambda', 'delete-function',
+    'lambda', 'remove-permission',
     '--function-name', 'chillswitch-checkins',
+    '--statement-id', $permission.StatementId,
     '--profile', $profile,
     '--region', $state.Region
   ) | Out-Null
-  Write-Output 'Deleted Lambda function and its API invocation permissions.'
+  Write-Output "Removed Lambda permission $($permission.StatementId)."
+  $state.$($permission.StateProperty) = $false
 }
 
-if ($state.LambdaLogGroupCreated) {
-  Invoke-Aws @(
-    'logs', 'delete-log-group',
-    '--log-group-name', '/aws/lambda/chillswitch-checkins',
-    '--profile', $profile,
-    '--region', $state.Region
-  ) | Out-Null
-  Write-Output 'Deleted the Lambda CloudWatch log group.'
-}
+$state.RecommendRouteCreated = $false
+$state.StateRouteCreated = $false
+$state | ConvertTo-Json -Depth 8 |
+  Set-Content -Path $statePath -Encoding utf8
 
-if ($state.RolePolicyCreated) {
-  Invoke-Aws @(
-    'iam', 'delete-role-policy',
-    '--role-name', 'ChillSwitchCheckInsExecutionRole',
-    '--policy-name', 'ChillSwitchCheckInsRuntimePolicy',
-    '--profile', $profile
-  ) | Out-Null
-  Write-Output 'Deleted the Lambda role inline policy.'
-}
-
-if ($state.RoleCreated) {
-  Invoke-Aws @(
-    'iam', 'delete-role',
-    '--role-name', 'ChillSwitchCheckInsExecutionRole',
-    '--profile', $profile
-  ) | Out-Null
-  Write-Output 'Deleted the Lambda execution role.'
-}
-
-if ($state.TableCreated) {
-  Invoke-Aws @(
-    'dynamodb', 'delete-table',
-    '--table-name', $state.TableName,
-    '--profile', $profile,
-    '--region', $state.Region
-  ) | Out-Null
-  Write-Output "Deleted DynamoDB table $($state.TableName), which this deployment created."
-} else {
-  Write-Output "Kept DynamoDB table $($state.TableName) because this deployment did not create it."
-}
-
-Remove-Item -Path $statePath -Force
-$buildPath = Join-Path $PSScriptRoot '.build'
-if (Test-Path $buildPath) {
-  Remove-Item -Path $buildPath -Recurse -Force
-}
-
-Write-Output 'ChillSwitch AWS backend resources have been removed.'
+Write-Output 'Kept the shared API, Lambda, CheckIns table, IAM role, and logs so visitor check-ins remain available.'
+Write-Output 'The Lambda package remains deployed; remove these routes to disable public recommendation/state access.'
