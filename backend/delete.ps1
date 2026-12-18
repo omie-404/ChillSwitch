@@ -156,5 +156,5 @@ $state.StateRouteCreated = $false
 $state | ConvertTo-Json -Depth 8 |
   Set-Content -Path $statePath -Encoding utf8
 
-Write-Output 'Removed GetItem permission and kept the shared API, Lambda, CheckIns table, IAM role, logs, and Lambda concurrency cap so visitor check-ins remain available.'
+Write-Output 'Removed GetItem permission and kept the shared API, Lambda, CheckIns table, IAM role, and logs so visitor check-ins remain available.'
 Write-Output 'The Lambda package remains deployed; remove these routes to disable public recommendation/state access.'

@@ -23,10 +23,11 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 8: A deterministic recommendation engine filters by visit intent,
   excludes known-closed destinations, ranks up to three alternatives using
   estimated crowd and suitability, and explains each result.
-- Phase 9 (local implementation only): The existing Lambda handler now has
-  tested `/recommend` and `/state` routes that import the shared engine and
-  read the simulation item from the existing `CheckIns` table. Deployment is
-  still pending explicit approval.
+- Phase 9: The existing Lambda handler has tested `/recommend` and `/state`
+  routes that import the shared engine and read the simulation item from the
+  existing `CheckIns` table. Both routes are deployed on the existing API.
+  Recommendation crowd values remain user-provided estimates, not live
+  occupancy measurements.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Previous baseline load values are placeholders associated with Google Maps
@@ -152,7 +153,7 @@ shown to visitors in the deployed app.
 
 ## Backend recommendation and state routes
 
-The local Lambda handler supports `GET /recommend` and `GET /state` while
+The deployed Lambda handler supports `GET /recommend` and `GET /state` while
 keeping the existing `GET` and `POST /checkins` routes. `/recommend` requires
 `originLat` and `originLng`; optional query parameters are `intent`,
 `departureTime` (ISO date-time), and `excludeDestinationId`. It invokes the
@@ -167,15 +168,15 @@ inventing a stored virtual clock. `/recommend` then uses wall-clock time unless
 an explicit departure time is supplied. When a virtual clock is present and
 the request does not override it, recommendations use that clock.
 
-These routes and Lambda packaging changes are currently local code only. The
-deployed API still exposes its existing check-in routes until the user approves
-an AWS deployment group. Deploying later will update the existing Lambda and
-HTTP API, grant that Lambda `GetItem` on the existing table, and add two
-throttled routes. It also caps the shared Lambda at five concurrent executions.
-It will not create another API, Lambda, or table. The backend rollback script
-removes only the recommendation/state routes and their invoke permissions,
-removes the added `GetItem` grant, and leaves the shared check-in API, Lambda,
-table, role, logs, and Lambda concurrency cap in place.
+The deployed API exposes all four routes on the existing HTTP API. The
+recommendation and state routes have API Gateway throttles of one request per
+second with a burst of two. No separate API, Lambda, or DynamoDB table was
+created. The AWS account's total Lambda concurrency quota is ten, and AWS
+requires those executions to remain unreserved. Lambda capacity is therefore
+shared with any other functions in the account. The backend rollback script
+removes only the recommendation/state routes and their invoke permissions and
+removes the added `GetItem` grant. It leaves the check-in API, Lambda package,
+table, role, and logs in place.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,
@@ -262,16 +263,18 @@ to its own log group. Lambda logs are retained for seven days; API Gateway
 throttles each route to 1 request per second with a burst of 2. CORS is limited
 to the two local origins above.
 
-To delete resources created by this deployment, run:
+To disable the recommendation and state endpoints without affecting
+check-ins, run:
 
 ```powershell
 .\backend\delete.ps1
 ```
 
-The script asks for confirmation, deletes the API, Lambda, its log group, the
-Lambda role and inline policy, and deletes `CheckIns` only if this deployment
-created that table. It preserves any pre-existing table. AWS Budgets provide
-delayed alerts, not a guaranteed hard spending cap; review current prices and
-costs in the AWS console.
+The script asks for confirmation, removes only `GET /recommend`,
+`GET /state`, their Lambda invoke permissions, and the added `GetItem` table
+permission. It does not delete the API, Lambda, table, role, or logs. The
+updated Lambda package remains deployed for the check-in routes. AWS Budgets
+provide delayed alerts, not a guaranteed hard spending cap; review current
+prices and costs in the AWS console.
 
 Features will be added one phase at a time.
