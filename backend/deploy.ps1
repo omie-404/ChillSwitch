@@ -292,7 +292,7 @@ if (
 }
 
 if (
-  $weatherSchedules.Count -gt 0 -and
+  @($weatherSchedules) -contains $weatherScheduleName -and
   -not $script:state.WeatherScheduleCreated
 ) {
   throw 'The weather schedule name is already in use. Nothing was changed; inspect the matching AWS schedule before continuing.'
@@ -496,14 +496,6 @@ $lambdaConfiguration = @{
 }
 $lambdaConfigurationFile = Write-CliJson 'lambda-environment.json' $lambdaConfiguration
 
-$lambdaArn = Invoke-Aws @(
-  'lambda', 'get-function',
-  '--function-name', $functionName,
-  '--profile', $profile,
-  '--region', $region,
-  '--query', 'Configuration.FunctionArn',
-  '--output', 'text'
-)
 $lambdaTimeout = 5
 if ($IncludeWeatherPipeline -or $script:state.WeatherScheduleCreated) {
   $lambdaTimeout = 15
@@ -527,6 +519,13 @@ if (-not $script:state.LambdaCreated) {
   ) | Out-Null
   $script:state.LambdaCreated = $true
   Save-State
+
+  Invoke-Aws @(
+    'lambda', 'wait', 'function-active-v2',
+    '--function-name', $functionName,
+    '--profile', $profile,
+    '--region', $region
+  ) | Out-Null
 } else {
   Invoke-Aws @(
     'lambda', 'update-function-code',
@@ -536,14 +535,14 @@ if (-not $script:state.LambdaCreated) {
     '--region', $region,
     '--output', 'json'
   ) | Out-Null
-}
 
-Invoke-Aws @(
-  'lambda', 'wait', 'function-updated',
-  '--function-name', $functionName,
-  '--profile', $profile,
-  '--region', $region
-) | Out-Null
+  Invoke-Aws @(
+    'lambda', 'wait', 'function-updated',
+    '--function-name', $functionName,
+    '--profile', $profile,
+    '--region', $region
+  ) | Out-Null
+}
 
 Invoke-Aws @(
   'lambda', 'update-function-configuration',
@@ -555,6 +554,22 @@ Invoke-Aws @(
   '--region', $region,
   '--output', 'json'
 ) | Out-Null
+
+Invoke-Aws @(
+  'lambda', 'wait', 'function-updated',
+  '--function-name', $functionName,
+  '--profile', $profile,
+  '--region', $region
+) | Out-Null
+
+$lambdaArn = Invoke-Aws @(
+  'lambda', 'get-function',
+  '--function-name', $functionName,
+  '--profile', $profile,
+  '--region', $region,
+  '--query', 'Configuration.FunctionArn',
+  '--output', 'text'
+)
 
 $corsConfiguration = @{
   AllowOrigins = @('http://localhost:5173', 'http://127.0.0.1:5173')
