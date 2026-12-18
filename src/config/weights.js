@@ -40,8 +40,18 @@ export const categoryFitScores = {
 }
 
 export const intentCategories = {
-  peaceful: ['Park', 'Memorial'],
+  peaceful: ['Park', 'Memorial', 'Religious'],
   historical: ['Heritage', 'Monument', 'Memorial', 'Museum'],
   shopping: ['Market', 'Urban'],
   evening: ['Monument', 'Urban', 'Market', 'Park'],
+}
+
+export const recommendationWeights = {
+  crowd: 0.4,
+  suitability: 0.6,
+}
+
+export const recommendationSettings = {
+  resultLimit: 3,
+  lowCrowdThreshold: 25,
 }

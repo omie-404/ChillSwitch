@@ -20,6 +20,9 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
 - Phase 7: Pure JavaScript suitability checks support arrival time, verified
   opening hours, last entry, weekday closures, daylight requirements, and visit
   intent. Unknown hours and daylight requirements remain explicitly unknown.
+- Phase 8: A deterministic recommendation engine filters by visit intent,
+  excludes known-closed destinations, ranks up to three alternatives using
+  estimated crowd and suitability, and explains each result.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Previous baseline load values are placeholders associated with Google Maps
@@ -58,7 +61,7 @@ Open the local address printed in the terminal, usually `http://localhost:5173`.
 - `npm run build` checks and creates a production build in `dist`.
 - `npm run lint` checks the JavaScript code.
 - `npm test` tests crowd thresholds, travel-time calculations, route parsing,
-  and the check-in API client.
+  arrival suitability, recommendation ranking, and the check-in API client.
 
 The frontend uses React, Vite, Tailwind CSS, Leaflet, and React Leaflet. The map
 uses OpenStreetMap tiles and requires an internet connection. OpenStreetMap
@@ -115,8 +118,32 @@ sunlight hard gate applies only when a destination explicitly has
 `daylightRequirement: 'required'`; missing daylight metadata stays unknown
 instead of being guessed. Category fit is a transparent score based on the
 selected intent, with mappings and numeric weights in
-`src/config/weights.js`. Phase 7 is engine-only; the current map UI does not yet
-present suitability results.
+`src/config/weights.js`.
+
+## Phase 8 recommendations
+
+`src/engine/recommendations.js` filters places by the selected intent and
+returns up to three alternatives. It excludes places known to be closed at
+their estimated arrival time. Each remaining result is marked `go_now`,
+`go_later`, or `hours_unverified`; a place with unknown hours is never called
+open. The engine does not promote or describe a known-closed place as an
+alternative.
+
+The deterministic ranking score is `0.4 * (100 - C) + 0.6 * S`, where `C` is
+the estimated crowd score for the destination's Delhi-local arrival hour and
+`S` is the Phase 7 category-fit suitability score. Both weights, the top-three
+limit, and the threshold for a "low estimated crowd" explanation are in
+`src/config/weights.js`. These are demo settings, not empirically validated
+prediction weights. With an origin, driving time is a rough distance-based
+estimate; callers can instead provide route durations. If a route duration is
+provided, the engine uses it to calculate estimated arrival time.
+
+By default, crowd scores come from the user-provided hourly profile and are
+labeled as such. Callers may provide a crowd-score map to pass through other
+estimated signals, such as a future combined crowd-engine score. Those values
+must already correspond to each destination's estimated arrival time. Phase 8
+is engine-only; recommendation results are not yet shown in the map UI or
+connected to AWS.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,
