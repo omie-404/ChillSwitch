@@ -156,3 +156,27 @@ test('hides unknown daylight and opening status from recommendation reasons', as
     'Low estimated crowd on arrival (20/100).',
   ])
 })
+
+test('preserves destinations excluded by the ETA rain forecast', async () => {
+  mockFetch(
+    makeResponse({
+      weatherExclusions: [
+        {
+          destinationId: 'red-fort',
+          name: 'Red Fort',
+          arrivalTime: '2026-12-19T03:00:00.000Z',
+          precipitationProbability: 70,
+          weatherCode: 61,
+        },
+      ],
+      weatherForecastSyncedAt: '2026-12-19T02:00:00.000Z',
+    }),
+  )
+
+  const result = await getRecommendations({
+    origin: { lat: 28, lng: 77 },
+  })
+
+  assert.equal(result.weatherExclusions[0].name, 'Red Fort')
+  assert.equal(result.weatherForecastSyncedAt, '2026-12-19T02:00:00.000Z')
+})

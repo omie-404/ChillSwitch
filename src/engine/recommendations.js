@@ -8,6 +8,11 @@ import {
   getDelhiHour,
   getHourlyCrowdScore,
 } from '../data/hourlyCrowdProfiles.js'
+import {
+  getWeatherForecastAtEta,
+  isRainForecast,
+  validateWeatherSnapshot,
+} from './weather.js'
 import { evaluateSuitability, getArrivalTime } from './suitability.js'
 import { estimateDrivingMinutes } from '../utils/destinationMetrics.js'
 
@@ -157,7 +162,7 @@ function compareCandidates(left, right) {
   return left.destination.name.localeCompare(right.destination.name)
 }
 
-export function getRecommendations({
+export function getRecommendationAnalysis({
   destinations = destinationData,
   departureTime,
   origin = null,
@@ -165,6 +170,7 @@ export function getRecommendations({
   crowdScores = {},
   crowdAdjustments = {},
   suitabilityAdjustments = {},
+  weatherForecast = null,
   intent = null,
   excludeDestinationId = null,
 } = {}) {
@@ -191,11 +197,17 @@ export function getRecommendations({
   validateAdjustments(crowdAdjustments, 'Crowd adjustments')
   validateAdjustments(suitabilityAdjustments, 'Suitability adjustments')
 
+  if (weatherForecast !== null) {
+    validateWeatherSnapshot(weatherForecast)
+  }
+
   if (intent !== null && !intentCategories[intent]) {
     throw new TypeError(`Unsupported visit intent: ${intent}.`)
   }
 
   const candidates = []
+  const weatherExclusions = []
+  let weatherEtaForecastCount = 0
 
   for (const destination of destinations) {
     if (destination.id === excludeDestinationId) {
@@ -215,6 +227,29 @@ export function getRecommendations({
       travelMinutesByDestination,
     )
     const arrivalTime = getArrivalTime(departureTime, travel.minutes)
+    const arrivalWeather = getWeatherForecastAtEta(
+      weatherForecast,
+      arrivalTime,
+    )
+
+    if (destination.weatherSensitive === true && arrivalWeather) {
+      weatherEtaForecastCount += 1
+    }
+
+    if (
+      destination.weatherSensitive === true &&
+      isRainForecast(arrivalWeather)
+    ) {
+      weatherExclusions.push({
+        destinationId: destination.id,
+        name: destination.name,
+        arrivalTime: arrivalTime.toISOString(),
+        precipitationProbability: arrivalWeather.precipitationProbability,
+        weatherCode: arrivalWeather.weatherCode,
+      })
+      continue
+    }
+
     const baseSuitability = evaluateSuitability(destination, {
       arrivalTime,
       intent,
@@ -259,7 +294,7 @@ export function getRecommendations({
     })
   }
 
-  return candidates
+  const recommendations = candidates
     .sort(compareCandidates)
     .slice(0, recommendationSettings.resultLimit)
     .map((candidate, index) => ({
@@ -277,4 +312,15 @@ export function getRecommendations({
       suitabilityAdjustment: candidate.suitabilityAdjustment,
       reasons: getReasons(candidate),
     }))
+
+  return {
+    recommendations,
+    weatherExclusions,
+    weatherEtaForecastCount,
+    weatherForecastSyncedAt: weatherForecast?.syncedAt ?? null,
+  }
+}
+
+export function getRecommendations(options) {
+  return getRecommendationAnalysis(options).recommendations
 }

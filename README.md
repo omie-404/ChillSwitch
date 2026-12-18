@@ -28,6 +28,10 @@ ChillSwitch is a tourism crowd-intelligence demo that will recommend less crowde
   existing `CheckIns` table. Both routes are deployed on the existing API.
   Recommendation crowd values remain user-provided estimates, not live
   occupancy measurements.
+- Weather pipeline: local implementation is tested, but the hourly AWS
+  schedule has not been deployed. It fetches an Open-Meteo forecast and applies
+  a rain-at-arrival hard gate to outdoor destinations; it does not change crowd
+  estimates.
 - Routing prototype: optional browser location or a map-picked starting point,
   with a road route from the public OSRM demo service.
 - Previous baseline load values are placeholders associated with Google Maps
@@ -66,8 +70,8 @@ Open the local address printed in the terminal, usually `http://localhost:5173`.
 - `npm run build` checks and creates a production build in `dist`.
 - `npm run lint` checks the JavaScript code.
 - `npm test` tests crowd thresholds, travel-time calculations, route parsing,
-  arrival suitability, recommendation ranking, the check-in API, and backend
-  route behavior.
+  arrival suitability, recommendation ranking, Open-Meteo normalization,
+  weather-at-arrival filtering, the check-in API, and backend route behavior.
 
 The frontend uses React, Vite, Tailwind CSS, Leaflet, and React Leaflet. The map
 uses OpenStreetMap tiles and requires an internet connection. OpenStreetMap
@@ -192,18 +196,53 @@ re-rank), **Fog** (apply the configured suitability penalty to parks), and
 are clearly labeled as simulated and do not represent measured visitor counts
 or weather.
 
-The frontend and Lambda code now support `POST /simulation` and persist its
-state in the existing `CheckIns` table item used by `/state`. The local
-deployment and rollback scripts include this route, but **it has not been
-deployed to AWS yet**. Until an approved deployment, the live API does not
-support these controls, and the panel will report the request error. Deployment
-will modify only the existing Lambda package and HTTP API route/permission,
-reuse the existing table, and apply the existing API throttle. It will not add
-a table, Lambda function, API, or always-on resource.
+The frontend and Lambda support `POST /simulation` and persist state in the
+existing `CheckIns` table item used by `/state`. The route is deployed on the
+existing API and has the same throttle as other routes.
 
-The rollback script can remove the recommendation, state, and simulation
-routes and their invoke permissions while keeping the check-in routes. It
-leaves the API, Lambda, table, role, and logs in place.
+## Hourly weather forecast
+
+The local weather pipeline fetches Delhi's current conditions and two days of
+hourly precipitation probability, precipitation amount, and weather codes from
+[Open-Meteo](https://open-meteo.com/). It needs no API key. The scheduled job
+stores one latest snapshot at `placeId = "__WEATHER__"` and
+`reportKey = "DELHI"` in the existing `CheckIns` table. This snapshot is a
+forecast, not a sensor reading or a crowd measurement.
+
+At recommendation time, the deterministic engine checks the hourly forecast
+bucket containing each destination's estimated arrival time. It excludes
+destinations marked `weatherSensitive` when that hour has at least a 50% rain
+probability or a WMO drizzle, rain, shower, or thunderstorm code. Other
+destinations remain eligible. The response names excluded places and shows
+their forecast condition and precipitation probability; it does not silently
+change a score. A snapshot older than three hours,
+an unavailable forecast, or a missing ETA hour is treated as unknown, not as
+dry weather, and does not trigger a weather exclusion. Crowd estimates are
+unchanged by weather.
+
+The weather panel shows current conditions, the last successful sync time, and
+Open-Meteo attribution. While the app is open, it refreshes `/state` every five
+minutes and reloads recommendations when a newer weather snapshot is available.
+
+**AWS deployment is pending approval.** The opt-in deployment command is:
+
+```powershell
+.\backend\deploy.ps1 -IncludeWeatherPipeline
+```
+
+It reuses the existing Lambda and table, updates the Lambda timeout to 15
+seconds for the weather fetch, and creates one hourly EventBridge Scheduler
+schedule plus a narrowly scoped IAM role that can invoke that Lambda. The
+Lambda writes to the existing table; no new API, Lambda, or DynamoDB table is
+created. Open-Meteo does not charge for this use. At one sync per hour, the
+estimated incremental AWS cost is under US$0.01 per month at demo scale, before
+any account-specific free-tier effects; confirm actual spend in AWS Billing.
+
+To roll back only the weather pipeline after it is deployed, run
+`.\backend\delete.ps1` and type `REMOVE WEATHER PIPELINE`. This removes the
+hourly schedule and its invoke role, while keeping the existing Lambda, API,
+table, check-in routes, recommendation routes, and last stored weather snapshot.
+The old snapshot will be marked stale and won't filter recommendations.
 
 Each destination includes `visitingHours` metadata: `hours`, known open/closed
 days, last entry when the source explicitly states it, source URL, check date,

@@ -31,9 +31,25 @@ async function requestJson(url, options) {
 }
 
 function isValidState(state) {
+  const isValidWeatherSummary =
+    state?.weather === undefined ||
+    state.weather === null ||
+    (typeof state.weather === 'object' &&
+      typeof state.weather.provider === 'string' &&
+      typeof state.weather.location === 'string' &&
+      typeof state.weather.syncedAt === 'string' &&
+      Number.isFinite(Date.parse(state.weather.syncedAt)) &&
+      typeof state.weather.isFresh === 'boolean' &&
+      state.weather.current &&
+      typeof state.weather.current.time === 'string' &&
+      Number.isFinite(Date.parse(state.weather.current.time)) &&
+      Number.isFinite(state.weather.current.temperatureC) &&
+      Number.isInteger(state.weather.current.weatherCode))
+
   const stateIsValid =
     state &&
     typeof state === 'object' &&
+    isValidWeatherSummary &&
     typeof state.initialized === 'boolean' &&
     (state.virtualTime === null ||
       (typeof state.virtualTime === 'string' &&

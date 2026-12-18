@@ -95,6 +95,29 @@ export async function getRecommendations({
     !Array.isArray(data?.recommendations) ||
     data.recommendations.length > 3 ||
     !data.recommendations.every(isValidRecommendation) ||
+    (data.weatherExclusions !== undefined &&
+      (!Array.isArray(data.weatherExclusions) ||
+        data.weatherExclusions.length > destinations.length ||
+        !data.weatherExclusions.every(
+          (exclusion) =>
+            exclusion &&
+            destinationsById.has(exclusion.destinationId) &&
+            typeof exclusion.name === 'string' &&
+            typeof exclusion.arrivalTime === 'string' &&
+            Number.isFinite(Date.parse(exclusion.arrivalTime)) &&
+            Number.isFinite(exclusion.precipitationProbability) &&
+            exclusion.precipitationProbability >= 0 &&
+            exclusion.precipitationProbability <= 100 &&
+            Number.isInteger(exclusion.weatherCode),
+        ))) ||
+    (data.weatherForecastSyncedAt !== undefined &&
+      data.weatherForecastSyncedAt !== null &&
+      (typeof data.weatherForecastSyncedAt !== 'string' ||
+        !Number.isFinite(Date.parse(data.weatherForecastSyncedAt)))) ||
+    (data.weatherEtaForecastCount !== undefined &&
+      (!Number.isInteger(data.weatherEtaForecastCount) ||
+        data.weatherEtaForecastCount < 0 ||
+        data.weatherEtaForecastCount > destinations.length)) ||
     typeof data.generatedAt !== 'string' ||
     !Number.isFinite(Date.parse(data.generatedAt)) ||
     typeof data.departureTime !== 'string' ||
@@ -107,6 +130,9 @@ export async function getRecommendations({
 
   return {
     ...data,
+    weatherExclusions: data.weatherExclusions ?? [],
+    weatherEtaForecastCount: data.weatherEtaForecastCount ?? 0,
+    weatherForecastSyncedAt: data.weatherForecastSyncedAt ?? null,
     recommendations: data.recommendations.map((recommendation) => ({
       ...recommendation,
       destination: destinationsById.get(recommendation.destination.id),

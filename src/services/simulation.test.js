@@ -55,6 +55,35 @@ test('accepts the older uninitialized state response without a rush target', asy
   assert.equal(state.rushDestinationId, null)
 })
 
+test('loads and validates the weather status with the simulation state', async () => {
+  const weather = {
+    provider: 'Open-Meteo',
+    location: 'Delhi, India',
+    syncedAt: '2026-12-19T02:00:00.000Z',
+    current: {
+      time: '2026-12-19T02:00:00.000Z',
+      temperatureC: 12,
+      weatherCode: 3,
+      relativeHumidity: 58,
+      windSpeedKmh: 7,
+    },
+    isFresh: true,
+  }
+  mockResponse({
+    initialized: false,
+    virtualTime: null,
+    activeScenario: null,
+    rushDestinationId: null,
+    updatedAt: null,
+    weather,
+  })
+
+  const state = await getSimulationState()
+
+  assert.equal(state.weather.provider, 'Open-Meteo')
+  assert.equal(state.weather.isFresh, true)
+})
+
 test('sends Rush with the selected destination', async () => {
   let requestOptions
   mockResponse({

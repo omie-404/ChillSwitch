@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { destinations } from '../data/destinations.js'
 import { recommendationWeights } from '../config/weights.js'
-import { getRecommendations } from './recommendations.js'
+import {
+  getRecommendationAnalysis,
+  getRecommendations,
+} from './recommendations.js'
+import { normalizeWeatherSnapshot } from './weather.js'
 
 const departureTime = new Date('2026-12-22T06:00:00.000Z')
 
@@ -12,6 +16,31 @@ function getRecommendationOptions(overrides = {}) {
     origin: { lat: 28.6139, lng: 77.209 },
     ...overrides,
   }
+}
+
+function getRainForecastSnapshot() {
+  return normalizeWeatherSnapshot(
+    {
+      current: {
+        time: '2026-12-22T05:00',
+        temperature_2m: 12,
+        weather_code: 3,
+        relative_humidity_2m: 60,
+        wind_speed_10m: 8,
+      },
+      hourly: {
+        time: [
+          '2026-12-22T06:00',
+          '2026-12-22T07:00',
+          '2026-12-22T08:00',
+        ],
+        precipitation_probability: [60, 65, 70],
+        precipitation: [0.2, 0.4, 0.5],
+        weather_code: [61, 61, 63],
+      },
+    },
+    '2026-12-22T05:00:00.000Z',
+  )
 }
 
 test('ranks up to three recommendations with the configured 40/60 formula', () => {
@@ -214,6 +243,63 @@ test('applies simulated fog suitability penalties without changing park status',
   assert.equal(result.suitabilityAdjustment, 25)
   assert.equal(result.status, 'hours_unverified')
   assert.ok(result.reasons.some((reason) => reason.includes('Fog simulation')))
+})
+
+test('excludes outdoor weather-sensitive places when rain is forecast at ETA', () => {
+  const analysis = getRecommendationAnalysis(
+    getRecommendationOptions({
+      destinations: [
+        destinations.find((destination) => destination.id === 'red-fort'),
+        destinations.find((destination) => destination.id === 'national-museum'),
+      ],
+      origin: { lat: 28.6562, lng: 77.241 },
+      weatherForecast: getRainForecastSnapshot(),
+    }),
+  )
+
+  assert.deepEqual(
+    analysis.recommendations.map(({ destination }) => destination.id),
+    ['national-museum'],
+  )
+  assert.deepEqual(
+    analysis.weatherExclusions.map(({ destinationId }) => destinationId),
+    ['red-fort'],
+  )
+  assert.equal(analysis.weatherForecastSyncedAt, '2026-12-22T05:00:00.000Z')
+  assert.ok(analysis.weatherEtaForecastCount > 0)
+})
+
+test('does not treat missing ETA forecast hours as dry or as rain', () => {
+  const analysis = getRecommendationAnalysis(
+    getRecommendationOptions({
+      destinations: [
+        destinations.find((destination) => destination.id === 'red-fort'),
+      ],
+      origin: { lat: 28.6562, lng: 77.241 },
+      weatherForecast: normalizeWeatherSnapshot(
+        {
+          current: {
+            time: '2026-12-22T05:00',
+            temperature_2m: 12,
+            weather_code: 3,
+            relative_humidity_2m: 60,
+            wind_speed_10m: 8,
+          },
+          hourly: {
+            time: ['2026-12-22T08:00'],
+            precipitation_probability: [90],
+            precipitation: [1],
+            weather_code: [61],
+          },
+        },
+        '2026-12-22T05:00:00.000Z',
+      ),
+    }),
+  )
+
+  assert.equal(analysis.recommendations.length, 1)
+  assert.equal(analysis.weatherExclusions.length, 0)
+  assert.equal(analysis.weatherEtaForecastCount, 0)
 })
 
 test('validates required time, travel-time, intent, and crowd-score inputs', () => {

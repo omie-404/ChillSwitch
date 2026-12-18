@@ -4,6 +4,7 @@ import {
   intentCategories,
 } from '../src/config/weights.js'
 import { simulationSettings } from '../src/config/simulation.js'
+import { weatherSettings } from '../src/config/weather.js'
 import { destinations } from '../src/data/destinations.js'
 import {
   GetCommand,
@@ -11,7 +12,12 @@ import {
   PutCommand,
   QueryCommand,
 } from '@aws-sdk/lib-dynamodb'
-import { getRecommendations } from '../src/engine/recommendations.js'
+import { getRecommendationAnalysis } from '../src/engine/recommendations.js'
+import {
+  isWeatherSnapshotFresh,
+  validateWeatherSnapshot,
+} from '../src/engine/weather.js'
+import { createWeatherFetcher } from './weather.mjs'
 
 const validPlaceIds = new Set([
   'red-fort',
@@ -194,6 +200,31 @@ function summarizeReports(placeId, items, now, reportsCapped) {
 
 function validatePlaceId(placeId) {
   return typeof placeId === 'string' && validPlaceIds.has(placeId)
+}
+
+function getStoredWeatherSnapshot(item) {
+  if (!item) {
+    return null
+  }
+
+  const snapshot = { ...item }
+  delete snapshot.placeId
+  delete snapshot.reportKey
+  return validateWeatherSnapshot(snapshot)
+}
+
+function getWeatherSummary(snapshot, currentTime) {
+  if (!snapshot) {
+    return null
+  }
+
+  return {
+    provider: snapshot.provider,
+    location: snapshot.location,
+    syncedAt: snapshot.syncedAt,
+    current: snapshot.current,
+    isFresh: isWeatherSnapshotFresh(snapshot, currentTime),
+  }
 }
 
 function getSimulationState(item) {
@@ -407,35 +438,41 @@ function getSimulationAdjustments(state) {
   return {}
 }
 
-function getRecommendationsForSimulation(data, departureTime, state) {
+function getRecommendationsForSimulation(
+  data,
+  departureTime,
+  state,
+  weatherForecast,
+) {
   const simulationAdjustments = getSimulationAdjustments(state)
   const recommendationInput = {
     departureTime,
     origin: data.origin,
     intent: data.intent,
     excludeDestinationId: data.excludeDestinationId,
+    weatherForecast,
     ...simulationAdjustments,
   }
-  const recommendations = getRecommendations(recommendationInput)
+  const analysis = getRecommendationAnalysis(recommendationInput)
   const rushTargetIsExcluded =
     state.activeScenario === 'Rush' &&
     state.rushDestinationId === data.excludeDestinationId
 
-  if (!rushTargetIsExcluded || recommendations.length === 0) {
+  if (!rushTargetIsExcluded || analysis.recommendations.length === 0) {
     return {
-      recommendations,
+      ...analysis,
       simulationNote: null,
     }
   }
 
-  const topAlternative = recommendations[0]
+  const topAlternative = analysis.recommendations[0]
   const crowdAdjustments = {
     ...simulationAdjustments.crowdAdjustments,
     [topAlternative.destination.id]: simulationSettings.rushSpilloverIncrease,
   }
 
   return {
-    recommendations: getRecommendations({
+    ...getRecommendationAnalysis({
       ...recommendationInput,
       crowdAdjustments,
     }),
@@ -446,6 +483,7 @@ function getRecommendationsForSimulation(data, departureTime, state) {
 export function createHandler({
   send,
   tableName,
+  fetchWeather = createWeatherFetcher(),
   now = () => new Date(),
   makeId = randomUUID,
 }) {
@@ -462,21 +500,63 @@ export function createHandler({
       return jsonResponse(400, { error: 'The request is invalid.' })
     }
 
+    if (event.source === weatherSettings.schedulerEventSource) {
+      try {
+        const snapshot = validateWeatherSnapshot(await fetchWeather())
+        await send(
+          new PutCommand({
+            TableName: tableName,
+            Item: {
+              placeId: weatherSettings.snapshotPlaceId,
+              reportKey: weatherSettings.snapshotReportKey,
+              ...snapshot,
+            },
+          }),
+        )
+
+        return {
+          status: 'success',
+          syncedAt: snapshot.syncedAt,
+          provider: snapshot.provider,
+        }
+      } catch (requestError) {
+        console.error('Could not sync weather forecast', {
+          errorName: requestError.name,
+          eventId: event.id,
+        })
+
+        throw requestError
+      }
+    }
+
     const method = event.requestContext?.http?.method ?? ''
     const path = event.rawPath ?? ''
 
     if (method === 'GET' && path === '/state') {
       try {
-        const result = await send(
-          new GetCommand({
-            TableName: tableName,
-            Key: simulationStateKey,
-          }),
-        )
-        const state = getSimulationState(result.Item)
+        const [simulationResult, weatherResult] = await Promise.all([
+          send(
+            new GetCommand({
+              TableName: tableName,
+              Key: simulationStateKey,
+            }),
+          ),
+          send(
+            new GetCommand({
+              TableName: tableName,
+              Key: {
+                placeId: weatherSettings.snapshotPlaceId,
+                reportKey: weatherSettings.snapshotReportKey,
+              },
+            }),
+          ),
+        ])
+        const state = getSimulationState(simulationResult.Item)
+        const weatherSnapshot = getStoredWeatherSnapshot(weatherResult.Item)
 
         return jsonResponse(200, {
           ...state,
+          weather: getWeatherSummary(weatherSnapshot, now()),
           label: 'Simulated state',
           note: state.initialized
             ? 'The virtual clock and scenario are stored in DynamoDB.'
@@ -504,13 +584,32 @@ export function createHandler({
       }
 
       try {
-        const result = await send(
-          new GetCommand({
-            TableName: tableName,
-            Key: simulationStateKey,
-          }),
+        const [simulationResult, weatherResult] = await Promise.all([
+          send(
+            new GetCommand({
+              TableName: tableName,
+              Key: simulationStateKey,
+            }),
+          ),
+          send(
+            new GetCommand({
+              TableName: tableName,
+              Key: {
+                placeId: weatherSettings.snapshotPlaceId,
+                reportKey: weatherSettings.snapshotReportKey,
+              },
+            }),
+          ),
+        ])
+        const state = getSimulationState(simulationResult.Item)
+        const storedWeatherSnapshot = getStoredWeatherSnapshot(
+          weatherResult.Item,
         )
-        const state = getSimulationState(result.Item)
+        const weatherSnapshot =
+          storedWeatherSnapshot &&
+          isWeatherSnapshotFresh(storedWeatherSnapshot, now())
+            ? storedWeatherSnapshot
+            : null
         const departureTime =
           data.departureTime ??
           (state.virtualTime ? new Date(state.virtualTime) : now())
@@ -518,10 +617,29 @@ export function createHandler({
           data,
           departureTime,
           state,
+          weatherSnapshot,
         )
+        let weatherNote =
+          'No fresh weather forecast is available; outdoor places were not filtered by weather.'
+
+        if (
+          weatherSnapshot &&
+          recommendationResult.weatherEtaForecastCount === 0
+        ) {
+          weatherNote =
+            'The fresh weather snapshot does not cover the estimated arrival hours; outdoor places were not filtered by weather.'
+        } else if (weatherSnapshot) {
+          weatherNote =
+            'Open-Meteo rain forecasts were checked for covered outdoor arrival hours; places with rain forecast were excluded.'
+        }
 
         return jsonResponse(200, {
           recommendations: recommendationResult.recommendations,
+          weatherExclusions: recommendationResult.weatherExclusions,
+          weatherEtaForecastCount:
+            recommendationResult.weatherEtaForecastCount,
+          weatherForecastSyncedAt:
+            recommendationResult.weatherForecastSyncedAt,
           generatedAt: now().toISOString(),
           departureTime: departureTime.toISOString(),
           clockSource: data.departureTime
@@ -532,6 +650,7 @@ export function createHandler({
           dataNote: [
             'Crowd values use user-provided hourly estimates for the expected arrival hour; they are not live occupancy measurements.',
             recommendationResult.simulationNote,
+            weatherNote,
           ]
             .filter(Boolean)
             .join(' '),

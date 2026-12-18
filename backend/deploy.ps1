@@ -1,3 +1,7 @@
+param(
+  [switch]$IncludeWeatherPipeline
+)
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -8,6 +12,8 @@ $functionName = 'chillswitch-checkins'
 $apiName = 'chillswitch-checkins-api'
 $roleName = 'ChillSwitchCheckInsExecutionRole'
 $policyName = 'ChillSwitchCheckInsRuntimePolicy'
+$weatherScheduleName = 'chillswitch-weather-hourly'
+$weatherSchedulerRoleName = 'ChillSwitchWeatherSchedulerRole'
 $lambdaLogGroup = "/aws/lambda/$functionName"
 $statePath = Join-Path $PSScriptRoot 'deployment-info.json'
 $buildPath = Join-Path $PSScriptRoot '.build'
@@ -153,6 +159,9 @@ if (Test-Path $statePath) {
     RecommendPermissionCreated = $false
     StatePermissionCreated = $false
     SimulationPermissionCreated = $false
+    WeatherScheduleCreated = $false
+    WeatherSchedulerRoleCreated = $false
+    WeatherSchedulerRoleArn = $null
     LambdaCreated = $false
     LambdaLogGroupCreated = $false
     RoleCreated = $false
@@ -179,6 +188,9 @@ $stateDefaults = @{
   RecommendPermissionCreated = $false
   StatePermissionCreated = $false
   SimulationPermissionCreated = $false
+  WeatherScheduleCreated = $false
+  WeatherSchedulerRoleCreated = $false
+  WeatherSchedulerRoleArn = $null
   LambdaCreated = $false
   LambdaLogGroupCreated = $false
   RoleCreated = $false
@@ -224,6 +236,24 @@ $roles = Invoke-Aws @(
   '--query', "Roles[?RoleName=='$roleName'].RoleName",
   '--output', 'json'
 ) | ConvertFrom-Json
+$weatherSchedulerRoles = @()
+$weatherSchedules = @()
+if ($IncludeWeatherPipeline) {
+  $weatherSchedulerRoles = Invoke-Aws @(
+    'iam', 'list-roles',
+    '--profile', $profile,
+    '--query', "Roles[?RoleName=='$weatherSchedulerRoleName'].RoleName",
+    '--output', 'json'
+  ) | ConvertFrom-Json
+  $weatherSchedules = Invoke-Aws @(
+    'scheduler', 'list-schedules',
+    '--name-prefix', $weatherScheduleName,
+    '--profile', $profile,
+    '--region', $region,
+    '--query', 'Schedules[].Name',
+    '--output', 'json'
+  ) | ConvertFrom-Json
+}
 
 $functions = Invoke-Aws @(
   'lambda', 'list-functions',
@@ -252,6 +282,20 @@ $logGroups = Invoke-Aws @(
 
 if ($roles.Count -gt 0 -and -not $script:state.RoleCreated) {
   throw 'The execution role name is already in use. Nothing was created; inspect the matching AWS role before continuing.'
+}
+
+if (
+  $weatherSchedulerRoles.Count -gt 0 -and
+  -not $script:state.WeatherSchedulerRoleCreated
+) {
+  throw 'The weather scheduler role name is already in use. Nothing was changed; inspect the matching AWS role before continuing.'
+}
+
+if (
+  $weatherSchedules.Count -gt 0 -and
+  -not $script:state.WeatherScheduleCreated
+) {
+  throw 'The weather schedule name is already in use. Nothing was changed; inspect the matching AWS schedule before continuing.'
 }
 
 if ($functions.Count -gt 0 -and -not $script:state.LambdaCreated) {
@@ -398,17 +442,20 @@ New-Item -Path $buildPath -ItemType Directory | Out-Null
 $lambdaHandlerPath = Join-Path $buildPath 'backend'
 New-Item -Path $lambdaHandlerPath -ItemType Directory | Out-Null
 Copy-Item -Path (Join-Path $PSScriptRoot 'handler.mjs') -Destination $lambdaHandlerPath
+Copy-Item -Path (Join-Path $PSScriptRoot 'weather.mjs') -Destination $lambdaHandlerPath
 Copy-Item -Path (Join-Path $PSScriptRoot 'package.json') -Destination $buildPath
 Copy-Item -Path (Join-Path $PSScriptRoot 'package-lock.json') -Destination $buildPath
 
 $sharedFiles = @(
   'src\config\weights.js',
   'src\config\simulation.js',
+  'src\config\weather.js',
   'src\data\destinations.js',
   'src\data\hourlyCrowdProfiles.js',
   'src\engine\crowd.js',
   'src\engine\recommendations.js',
   'src\engine\suitability.js',
+  'src\engine\weather.js',
   'src\utils\destinationMetrics.js'
 )
 
@@ -457,6 +504,10 @@ $lambdaArn = Invoke-Aws @(
   '--query', 'Configuration.FunctionArn',
   '--output', 'text'
 )
+$lambdaTimeout = 5
+if ($IncludeWeatherPipeline -or $script:state.WeatherScheduleCreated) {
+  $lambdaTimeout = 15
+}
 
 if (-not $script:state.LambdaCreated) {
   Invoke-Aws @(
@@ -465,7 +516,7 @@ if (-not $script:state.LambdaCreated) {
     '--runtime', 'nodejs22.x',
     '--handler', 'backend/handler.handler',
     '--role', $role,
-    '--timeout', '5',
+    '--timeout', "$lambdaTimeout",
     '--memory-size', '128',
     '--architectures', 'arm64',
     '--environment', $lambdaConfigurationFile,
@@ -498,6 +549,7 @@ Invoke-Aws @(
   'lambda', 'update-function-configuration',
   '--function-name', $functionName,
   '--handler', 'backend/handler.handler',
+  '--timeout', "$lambdaTimeout",
   '--environment', $lambdaConfigurationFile,
   '--profile', $profile,
   '--region', $region,
@@ -755,6 +807,103 @@ foreach ($permission in $additionalPermissions) {
   Save-State
 }
 
+$weatherScheduleDeployed = $false
+if ($IncludeWeatherPipeline) {
+  $weatherSchedulerTrustPolicy = @{
+    Version = '2012-10-17'
+    Statement = @(
+      @{
+        Effect = 'Allow'
+        Principal = @{ Service = 'scheduler.amazonaws.com' }
+        Action = 'sts:AssumeRole'
+        Condition = @{
+          StringEquals = @{ 'aws:SourceAccount' = $identity.Account }
+          ArnLike = @{
+            'aws:SourceArn' = "arn:aws:scheduler:${region}:$($identity.Account):schedule/default/$weatherScheduleName"
+          }
+        }
+      }
+    )
+  }
+  $weatherSchedulerPolicy = @{
+    Version = '2012-10-17'
+    Statement = @(
+      @{
+        Effect = 'Allow'
+        Action = 'lambda:InvokeFunction'
+        Resource = $lambdaArn
+      }
+    )
+  }
+  $weatherSchedulerTrustFile = Write-CliJson 'weather-scheduler-trust.json' $weatherSchedulerTrustPolicy
+  $weatherSchedulerPolicyFile = Write-CliJson 'weather-scheduler-policy.json' $weatherSchedulerPolicy
+
+  if (-not $script:state.WeatherSchedulerRoleCreated) {
+    Invoke-Aws @(
+      'iam', 'create-role',
+      '--role-name', $weatherSchedulerRoleName,
+      '--assume-role-policy-document', $weatherSchedulerTrustFile,
+      '--description', 'Allows the ChillSwitch hourly weather schedule to invoke its existing Lambda.',
+      '--profile', $profile,
+      '--output', 'json'
+    ) | Out-Null
+    $script:state.WeatherSchedulerRoleCreated = $true
+    Save-State
+  }
+
+  Invoke-Aws @(
+    'iam', 'put-role-policy',
+    '--role-name', $weatherSchedulerRoleName,
+    '--policy-name', 'ChillSwitchWeatherSchedulerInvokePolicy',
+    '--policy-document', $weatherSchedulerPolicyFile,
+    '--profile', $profile
+  ) | Out-Null
+
+  Start-Sleep -Seconds 10
+
+  $weatherSchedulerRoleArn = Invoke-Aws @(
+    'iam', 'get-role',
+    '--role-name', $weatherSchedulerRoleName,
+    '--profile', $profile,
+    '--query', 'Role.Arn',
+    '--output', 'text'
+  )
+  $script:state.WeatherSchedulerRoleArn = $weatherSchedulerRoleArn
+  Save-State
+
+  $weatherTarget = @{
+    Arn = $lambdaArn
+    RoleArn = $weatherSchedulerRoleArn
+    Input = '{"source":"chillswitch.weather.hourly"}'
+    RetryPolicy = @{
+      MaximumEventAgeInSeconds = 3600
+      MaximumRetryAttempts = 2
+    }
+  }
+  $weatherTargetFile = Write-CliJson 'weather-schedule-target.json' $weatherTarget
+  $weatherScheduleAction = if ($script:state.WeatherScheduleCreated) {
+    'update-schedule'
+  } else {
+    'create-schedule'
+  }
+
+  Invoke-Aws @(
+    'scheduler', $weatherScheduleAction,
+    '--name', $weatherScheduleName,
+    '--schedule-expression', 'rate(1 hour)',
+    '--schedule-expression-timezone', 'UTC',
+    '--flexible-time-window', 'Mode=OFF',
+    '--target', $weatherTargetFile,
+    '--state', 'ENABLED',
+    '--profile', $profile,
+    '--region', $region,
+    '--output', 'json'
+  ) | Out-Null
+  $script:state.WeatherScheduleCreated = $true
+  Save-State
+  $weatherScheduleDeployed = $true
+}
+
 $script:state | ConvertTo-Json -Depth 8 |
   Set-Content -Path $statePath -Encoding utf8
 
@@ -767,5 +916,8 @@ Write-Output "Check-ins API: https://$($api.ApiId).execute-api.$region.amazonaws
 Write-Output "Recommendations API: https://$($api.ApiId).execute-api.$region.amazonaws.com/recommend"
 Write-Output "Simulation state API: https://$($api.ApiId).execute-api.$region.amazonaws.com/state"
 Write-Output "Simulation controls API: https://$($api.ApiId).execute-api.$region.amazonaws.com/simulation"
+if ($weatherScheduleDeployed -or $script:state.WeatherScheduleCreated) {
+  Write-Output "Hourly weather sync: EventBridge Scheduler $weatherScheduleName"
+}
 Write-Output 'Allowed CORS origins: http://localhost:5173, http://127.0.0.1:5173'
 Write-Output "Deployment resource state: $statePath"

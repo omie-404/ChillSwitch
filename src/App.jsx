@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import MapPanel from './components/MapPanel'
 import RecommendationPanel from './components/RecommendationPanel'
 import SimulationPanel from './components/SimulationPanel'
+import WeatherPanel from './components/WeatherPanel'
 import {
   formatReportFreshness,
   getCrowdReportSummary,
@@ -42,6 +43,7 @@ function RouteInspector({
   crowdReportPanel,
   recommendationPanel,
   simulationPanel,
+  weatherPanel,
   onClearOrigin,
   onClearDestination,
   onRetryRoute,
@@ -89,6 +91,8 @@ function RouteInspector({
         </div>
 
         {recommendationPanel}
+
+        {weatherPanel}
 
         {simulationPanel}
 
@@ -354,8 +358,15 @@ function App() {
     }
 
     loadSimulationState()
+    const refreshInterval = window.setInterval(
+      loadSimulationState,
+      5 * 60 * 1000,
+    )
 
-    return () => controller.abort()
+    return () => {
+      window.clearInterval(refreshInterval)
+      controller.abort()
+    }
   }, [])
 
   useEffect(() => {
@@ -402,6 +413,8 @@ function App() {
     simulationState?.activeScenario,
     simulationState?.rushDestinationId,
     simulationState?.virtualTime,
+    simulationState?.weather?.syncedAt,
+    simulationState?.weather?.isFresh,
     selected?.id,
   ])
 
@@ -512,7 +525,10 @@ function App() {
         action,
         action === 'rush' ? selected?.id : undefined,
       )
-      setSimulationState(state)
+      setSimulationState((currentState) => ({
+        ...state,
+        weather: currentState?.weather ?? null,
+      }))
       setSimulationStatus('success')
     } catch (error) {
       setSimulationError(
@@ -671,6 +687,9 @@ function App() {
                 recommendations={
                   recommendationData?.recommendations ?? []
                 }
+                weatherExclusions={
+                  recommendationData?.weatherExclusions ?? []
+                }
                 dataNote={recommendationData?.dataNote ?? ''}
                 error={recommendationError}
                 onIntentChange={setRecommendationIntent}
@@ -678,6 +697,12 @@ function App() {
                   setRecommendationRefreshCount((count) => count + 1)
                 }
                 onSelect={handleSelectDestination}
+              />
+            }
+            weatherPanel={
+              <WeatherPanel
+                weather={simulationState?.weather}
+                status={simulationStatus}
               />
             }
             simulationPanel={

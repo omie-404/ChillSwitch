@@ -1,18 +1,51 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb'
+import { weatherSettings } from '../src/config/weather.js'
+import { normalizeWeatherSnapshot } from '../src/engine/weather.js'
 import { getRecommendations } from '../src/engine/recommendations.js'
 import { createHandler } from './handler.mjs'
 
 const fixedDate = new Date('2026-12-18T00:00:00.000Z')
 
-function makeHandler(send = async () => ({})) {
+function makeHandler(send = async () => ({}), options = {}) {
   return createHandler({
-    send,
+    send: (command) => {
+      if (
+        command instanceof GetCommand &&
+        command.input.Key.placeId === weatherSettings.snapshotPlaceId
+      ) {
+        return Promise.resolve({})
+      }
+
+      return send(command)
+    },
     tableName: 'CheckIns',
     now: () => new Date(fixedDate),
     makeId: () => 'test-id',
+    ...options,
   })
+}
+
+function makeWeatherSnapshot() {
+  return normalizeWeatherSnapshot(
+    {
+      current: {
+        time: '2026-12-18T00:00',
+        temperature_2m: 12,
+        weather_code: 3,
+        relative_humidity_2m: 58,
+        wind_speed_10m: 7,
+      },
+      hourly: {
+        time: ['2026-12-18T00:00'],
+        precipitation_probability: [0],
+        precipitation: [0],
+        weather_code: [3],
+      },
+    },
+    fixedDate.toISOString(),
+  )
 }
 
 function makeEvent({ method = 'POST', path = '/checkins', ...values } = {}) {
@@ -25,6 +58,65 @@ function makeEvent({ method = 'POST', path = '/checkins', ...values } = {}) {
     ...values,
   }
 }
+
+test('scheduled weather event writes the validated Open-Meteo snapshot', async () => {
+  let writtenItem
+  const snapshot = makeWeatherSnapshot()
+  const handle = makeHandler(async (command) => {
+    if (command instanceof PutCommand) {
+      writtenItem = command.input.Item
+    }
+
+    return {}
+  }, {
+    fetchWeather: async () => snapshot,
+  })
+
+  const result = await handle({
+    source: weatherSettings.schedulerEventSource,
+    id: 'weather-test-event',
+  })
+
+  assert.deepEqual(result, {
+    status: 'success',
+    syncedAt: fixedDate.toISOString(),
+    provider: 'Open-Meteo',
+  })
+  assert.equal(writtenItem.placeId, weatherSettings.snapshotPlaceId)
+  assert.equal(writtenItem.reportKey, weatherSettings.snapshotReportKey)
+  assert.equal(writtenItem.current.temperatureC, 12)
+})
+
+test('scheduled weather failure is logged and rethrown for scheduler retry', async () => {
+  let writes = 0
+  const handle = makeHandler(async (command) => {
+    if (command instanceof PutCommand) {
+      writes += 1
+    }
+
+    return {}
+  }, {
+    fetchWeather: async () => {
+      throw new Error('Open-Meteo is unavailable.')
+    },
+  })
+  const previousError = console.error
+  console.error = () => {}
+
+  try {
+    await assert.rejects(
+      handle({
+        source: weatherSettings.schedulerEventSource,
+        id: 'weather-failed-event',
+      }),
+      /Open-Meteo is unavailable/,
+    )
+  } finally {
+    console.error = previousError
+  }
+
+  assert.equal(writes, 0)
+})
 
 test('returns an uninitialized simulation state without inventing a clock', async () => {
   let command
@@ -48,6 +140,35 @@ test('returns an uninitialized simulation state without inventing a clock', asyn
   assert.equal(body.activeScenario, null)
   assert.equal(body.rushDestinationId, null)
   assert.equal(body.label, 'Simulated state')
+})
+
+test('includes the latest weather snapshot and freshness in simulation state', async () => {
+  const weatherSnapshot = makeWeatherSnapshot()
+  const handle = createHandler({
+    send: async (command) => {
+      if (command.input.Key.placeId === weatherSettings.snapshotPlaceId) {
+        return {
+          Item: {
+            placeId: weatherSettings.snapshotPlaceId,
+            reportKey: weatherSettings.snapshotReportKey,
+            ...weatherSnapshot,
+          },
+        }
+      }
+
+      return {}
+    },
+    tableName: 'CheckIns',
+    now: () => new Date(fixedDate),
+  })
+
+  const response = await handle(makeEvent({ method: 'GET', path: '/state' }))
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(body.weather.provider, 'Open-Meteo')
+  assert.equal(body.weather.current.temperatureC, 12)
+  assert.equal(body.weather.isFresh, true)
 })
 
 test('returns the saved virtual clock and scenario from the shared table', async () => {
@@ -308,6 +429,66 @@ test('applies Rush spillover to the current top alternative and reranks', async 
     body.recommendations.map(({ rank }) => rank),
     [1, 2, 3],
   )
+})
+
+test('filters outdoor recommendations using forecast rain at estimated arrival', async () => {
+  const weatherSnapshot = normalizeWeatherSnapshot(
+    {
+      current: {
+        time: '2026-12-18T00:00',
+        temperature_2m: 12,
+        weather_code: 61,
+        relative_humidity_2m: 85,
+        wind_speed_10m: 7,
+      },
+      hourly: {
+        time: ['2026-12-18T00:00'],
+        precipitation_probability: [70],
+        precipitation: [0.5],
+        weather_code: [61],
+      },
+    },
+    fixedDate.toISOString(),
+  )
+  const handle = createHandler({
+    send: async (command) => {
+      if (command.input.Key.placeId === weatherSettings.snapshotPlaceId) {
+        return {
+          Item: {
+            placeId: weatherSettings.snapshotPlaceId,
+            reportKey: weatherSettings.snapshotReportKey,
+            ...weatherSnapshot,
+          },
+        }
+      }
+
+      return {}
+    },
+    tableName: 'CheckIns',
+    now: () => new Date(fixedDate),
+  })
+
+  const response = await handle(
+    makeEvent({
+      method: 'GET',
+      path: '/recommend',
+      queryStringParameters: {
+        originLat: '28.6562',
+        originLng: '77.241',
+        excludeDestinationId: 'red-fort',
+      },
+    }),
+  )
+  const body = JSON.parse(response.body)
+
+  assert.equal(response.statusCode, 200)
+  assert.ok(body.weatherExclusions.length > 0)
+  assert.ok(
+    body.recommendations.every(
+      ({ destination }) => destination.weatherSensitive !== true,
+    ),
+  )
+  assert.match(body.dataNote, /places with rain forecast were excluded/i)
 })
 
 test('rejects invalid recommendation query parameters before reading state', async () => {

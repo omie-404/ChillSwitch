@@ -6,6 +6,8 @@ $functionName = 'chillswitch-checkins'
 $roleName = 'ChillSwitchCheckInsExecutionRole'
 $policyName = 'ChillSwitchCheckInsRuntimePolicy'
 $tableName = 'CheckIns'
+$weatherScheduleName = 'chillswitch-weather-hourly'
+$weatherSchedulerRoleName = 'ChillSwitchWeatherSchedulerRole'
 $statePath = Join-Path $PSScriptRoot 'deployment-info.json'
 $awsPath = Join-Path $env:LOCALAPPDATA 'Programs\Amazon\AWSCLIV2\aws.exe'
 
@@ -49,13 +51,20 @@ if ($identity -ne $state.AccountId -or $state.Region -ne 'ap-south-1') {
   throw 'The active AWS account or saved region does not match this deployment. No API routes were removed.'
 }
 
-$confirmation = Read-Host 'Type REMOVE SIMULATION ROUTE to remove only /simulation, or REMOVE RECOMMENDATION ROUTES to remove all recommendation routes'
-if ($confirmation -notin @('REMOVE SIMULATION ROUTE', 'REMOVE RECOMMENDATION ROUTES')) {
+$confirmation = Read-Host 'Type REMOVE WEATHER PIPELINE to stop hourly weather sync, REMOVE SIMULATION ROUTE to remove only /simulation, or REMOVE RECOMMENDATION ROUTES to remove all recommendation routes'
+if (
+  $confirmation -notin @(
+    'REMOVE WEATHER PIPELINE',
+    'REMOVE SIMULATION ROUTE',
+    'REMOVE RECOMMENDATION ROUTES'
+  )
+) {
   Write-Output 'No API routes were removed.'
   exit 0
 }
 
 $removeRecommendationRoutes = $confirmation -eq 'REMOVE RECOMMENDATION ROUTES'
+$removeWeatherPipeline = $confirmation -eq 'REMOVE WEATHER PIPELINE'
 $routeKeys = @('POST /simulation')
 $permissions = @(
   @{
@@ -82,7 +91,91 @@ if ($removeRecommendationRoutes) {
   )
 }
 
-if ($state.ApiId) {
+if ($removeWeatherPipeline) {
+  $weatherSchedules = Invoke-Aws @(
+    'scheduler', 'list-schedules',
+    '--name-prefix', $weatherScheduleName,
+    '--profile', $profile,
+    '--region', $state.Region,
+    '--query', 'Schedules[].Name',
+    '--output', 'json'
+  ) | ConvertFrom-Json
+
+  if ($weatherSchedules -contains $weatherScheduleName) {
+    $schedule = Invoke-Aws @(
+      'scheduler', 'get-schedule',
+      '--name', $weatherScheduleName,
+      '--group-name', 'default',
+      '--profile', $profile,
+      '--region', $state.Region,
+      '--output', 'json'
+    ) | ConvertFrom-Json
+    $expectedLambdaArn = Invoke-Aws @(
+      'lambda', 'get-function',
+      '--function-name', $functionName,
+      '--profile', $profile,
+      '--region', $state.Region,
+      '--query', 'Configuration.FunctionArn',
+      '--output', 'text'
+    )
+    $savedRoleArnProperty = $state.PSObject.Properties['WeatherSchedulerRoleArn']
+
+    if (
+      $schedule.Target.Arn -ne $expectedLambdaArn -or
+      (
+        $null -ne $savedRoleArnProperty -and
+        $schedule.Target.RoleArn -ne $savedRoleArnProperty.Value
+      )
+    ) {
+      throw 'The weather schedule target does not match the recorded ChillSwitch resources. No weather resources were removed.'
+    }
+
+    Invoke-Aws @(
+      'scheduler', 'delete-schedule',
+      '--name', $weatherScheduleName,
+      '--group-name', 'default',
+      '--profile', $profile,
+      '--region', $state.Region
+    ) | Out-Null
+    Write-Output "Removed EventBridge Scheduler schedule $weatherScheduleName."
+  }
+
+  $weatherRoleCreatedProperty =
+    $state.PSObject.Properties['WeatherSchedulerRoleCreated']
+  if ($null -ne $weatherRoleCreatedProperty -and $weatherRoleCreatedProperty.Value) {
+    $rolePolicies = Invoke-Aws @(
+      'iam', 'list-role-policies',
+      '--role-name', $weatherSchedulerRoleName,
+      '--profile', $profile,
+      '--query', 'PolicyNames',
+      '--output', 'json'
+    ) | ConvertFrom-Json
+
+    if ($rolePolicies -contains 'ChillSwitchWeatherSchedulerInvokePolicy') {
+      Invoke-Aws @(
+        'iam', 'delete-role-policy',
+        '--role-name', $weatherSchedulerRoleName,
+        '--policy-name', 'ChillSwitchWeatherSchedulerInvokePolicy',
+        '--profile', $profile
+      ) | Out-Null
+    }
+
+    Invoke-Aws @(
+      'iam', 'delete-role',
+      '--role-name', $weatherSchedulerRoleName,
+      '--profile', $profile
+    ) | Out-Null
+    $state.WeatherSchedulerRoleCreated = $false
+    $state.WeatherSchedulerRoleArn = $null
+    Write-Output "Removed scheduler execution role $weatherSchedulerRoleName."
+  }
+
+  $state.WeatherScheduleCreated = $false
+  $state | ConvertTo-Json -Depth 8 |
+    Set-Content -Path $statePath -Encoding utf8
+}
+
+if (-not $removeWeatherPipeline -and $state.ApiId) {
   $routes = Invoke-Aws @(
     'apigatewayv2', 'get-routes',
     '--api-id', $state.ApiId,
@@ -111,25 +204,27 @@ if ($state.ApiId) {
   }
 }
 
-foreach ($permission in $permissions) {
-  $permissionState = $state.PSObject.Properties[$permission.StateProperty]
+if (-not $removeWeatherPipeline) {
+  foreach ($permission in $permissions) {
+    $permissionState = $state.PSObject.Properties[$permission.StateProperty]
 
-  if ($null -eq $permissionState -or -not $permissionState.Value) {
-    continue
+    if ($null -eq $permissionState -or -not $permissionState.Value) {
+      continue
+    }
+
+    Invoke-Aws @(
+      'lambda', 'remove-permission',
+      '--function-name', $functionName,
+      '--statement-id', $permission.StatementId,
+      '--profile', $profile,
+      '--region', $state.Region
+    ) | Out-Null
+    Write-Output "Removed Lambda permission $($permission.StatementId)."
+    $state.$($permission.StateProperty) = $false
   }
 
-  Invoke-Aws @(
-    'lambda', 'remove-permission',
-    '--function-name', $functionName,
-    '--statement-id', $permission.StatementId,
-    '--profile', $profile,
-    '--region', $state.Region
-  ) | Out-Null
-  Write-Output "Removed Lambda permission $($permission.StatementId)."
-  $state.$($permission.StateProperty) = $false
+  $state.SimulationRouteCreated = $false
 }
-
-$state.SimulationRouteCreated = $false
 
 if ($removeRecommendationRoutes) {
   $tableArn = "arn:aws:dynamodb:$($state.Region):${identity}:table/$tableName"
@@ -179,6 +274,8 @@ $state | ConvertTo-Json -Depth 8 |
 
 if ($removeRecommendationRoutes) {
   Write-Output 'Removed recommendation and simulation routes plus GetItem permission. Check-in routes and shared resources remain.'
+} elseif ($removeWeatherPipeline) {
+  Write-Output 'Stopped hourly weather sync. The shared Lambda, table, API, and stored last snapshot remain.'
 } else {
   Write-Output 'Removed only the simulation route and its Lambda permission. Recommendation and check-in routes remain.'
 }

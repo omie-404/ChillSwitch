@@ -1,3 +1,5 @@
+import { getWeatherCondition } from '../engine/weather.js'
+
 const travelIntents = [
   { value: '', label: 'Any kind of visit' },
   { value: 'peaceful', label: 'Peaceful' },
@@ -31,6 +33,7 @@ function RecommendationPanel({
   intent,
   status,
   recommendations,
+  weatherExclusions,
   dataNote,
   error,
   onIntentChange,
@@ -175,6 +178,26 @@ function RecommendationPanel({
             )
           })}
         </ol>
+      )}
+
+      {origin && status === 'success' && weatherExclusions.length > 0 && (
+        <div className="rounded-xl border border-[#dbe5ed] bg-[#f4f8fb] px-3 py-3">
+          <p className="text-xs font-semibold text-[#294a63]">
+            Rain forecast at estimated arrival
+          </p>
+          <ul className="mt-1 space-y-1">
+            {weatherExclusions.map((exclusion) => (
+              <li
+                key={exclusion.destinationId}
+                className="text-xs leading-5 text-[#526b7c]"
+              >
+                {exclusion.name} excluded ·{' '}
+                {getWeatherCondition(exclusion.weatherCode)} forecast ·{' '}
+                {exclusion.precipitationProbability}% precipitation probability
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {origin && status === 'success' && dataNote && (
