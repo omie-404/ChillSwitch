@@ -665,6 +665,7 @@ function App() {
             reportSummary={reportSummary}
             reportStatus={reportStatus}
             selectedDestinationId={selected?.id}
+            selectedDestination={selected}
             currentTime={currentTime}
             simulationState={simulationState}
             onOriginSelect={handleSetOrigin}

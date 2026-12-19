@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { divIcon } from 'leaflet'
 import {
+  Circle,
   CircleMarker,
   MapContainer,
   Marker,
@@ -12,6 +13,9 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import { destinations } from '../data/destinations'
+import chillZones from '../data/chillZones.json'
+import chillZoneExclusions from '../data/chillZoneExclusions.json'
+import { CHILL_ZONE_RADIUS_M, getNearbyChillZones } from '../utils/chillZones'
 import {
   getDelhiHour,
   getHourlyCrowdScore,
@@ -22,6 +26,49 @@ import { simulationSettings } from '../config/simulation'
 
 const destinationPositions = destinations.map(({ lat, lng }) => [lat, lng])
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
+const chillZoneIcon = (number) =>
+  divIcon({
+    className: 'chill-zone-marker-wrapper',
+    html: `<span class="chill-zone-marker"><span>${number}</span></span>`,
+    iconSize: [30, 36],
+    iconAnchor: [15, 34],
+  })
+
+function ChillZoneMapControl({ active, destination, zones, selectedZone, markerRefs }) {
+  const map = useMap()
+  useEffect(() => {
+    if (!active || !destination) {
+      map.flyToBounds(destinationPositions, { padding: [30, 30], maxZoom: 12, duration: 0.8 })
+      return
+    }
+    const latitudeOffset = CHILL_ZONE_RADIUS_M / 111_320
+    const longitudeOffset =
+      CHILL_ZONE_RADIUS_M /
+      (111_320 * Math.cos((destination.lat * Math.PI) / 180))
+    const circleBounds = [
+      [destination.lat - latitudeOffset, destination.lng - longitudeOffset],
+      [destination.lat + latitudeOffset, destination.lng + longitudeOffset],
+    ]
+    const points = [
+      ...zones
+        .filter(({ lat, lng }) => lat !== null && lng !== null)
+        .map(({ lat, lng }) => [lat, lng]),
+      [destination.lat, destination.lng],
+    ]
+    map.flyToBounds([...points, ...circleBounds], {
+      padding: [36, 36],
+      maxZoom: 15,
+      duration: 1.2,
+    })
+  }, [active, destination, map, zones])
+
+  useEffect(() => {
+    if (!selectedZone) return
+    map.flyTo([selectedZone.lat, selectedZone.lng], Math.max(map.getZoom(), 16), { duration: 0.8 })
+    window.setTimeout(() => markerRefs.current[selectedZone.osmId]?.openPopup(), 850)
+  }, [map, markerRefs, selectedZone])
+  return null
+}
 const destinationIcons = Object.fromEntries(
   crowdLevels.map((level) => [
     level,
@@ -115,12 +162,36 @@ function MapPanel({
   reportSummary,
   reportStatus,
   selectedDestinationId,
+  selectedDestination,
   currentTime,
   simulationState,
   onOriginSelect,
   onCancelOriginSelection,
 }) {
   const [tileError, setTileError] = useState(false)
+  const [chillDestinationId, setChillDestinationId] = useState(null)
+  const chillMode = selectedDestination?.id === chillDestinationId
+  const [selectedZone, setSelectedZone] = useState(null)
+  const markerRefs = useRef({})
+  const nearbyZones = useMemo(
+    () =>
+      selectedDestination
+        ? getNearbyChillZones(
+            chillZones.filter(
+              (zone) =>
+                !chillZoneExclusions.some(
+                  (pair) =>
+                    pair.destinationId === zone.destinationId &&
+                    pair.name === zone.name,
+                ),
+            ),
+            selectedDestination.id,
+          )
+        : [],
+    [selectedDestination],
+  )
+  const activeZone =
+    selectedZone?.destinationId === selectedDestination?.id ? selectedZone : null
   const simulatedTime = simulationState?.virtualTime
   const currentHour = getDelhiHour(
     simulatedTime ? new Date(simulatedTime) : new Date(currentTime),
@@ -135,7 +206,43 @@ function MapPanel({
   }
 
   return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {selectedDestination && !chillMode && (
+        <button
+          type="button"
+          onClick={() => {
+            setChillDestinationId(selectedDestination.id)
+            setSelectedZone(null)
+            requestAnimationFrame(() =>
+              document
+                .getElementById('interactive-delhi-map')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+            )
+          }}
+          className="self-start rounded-xl bg-[#163d38] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#24534b]"
+        >
+          Check nearby ChillZones for {selectedDestination.name}
+        </button>
+      )}
+      {chillMode && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-medium text-[#18332e]">
+            ChillZones near {selectedDestination?.name}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setChillDestinationId(null)
+              setSelectedZone(null)
+            }}
+            className="rounded-lg border border-[#dfe6dc] px-3 py-2 text-sm font-semibold text-[#18332e]"
+          >
+            Back to all places
+          </button>
+        </div>
+      )}
     <section
+      id="interactive-delhi-map"
       aria-label="Interactive Delhi map"
       className="relative h-[55vh] min-h-[300px] max-h-[55vh] overflow-hidden rounded-xl border border-[#e5e9e2] bg-[#f2f5ef] max-[899px]:h-[min(400px,55vh)] max-[899px]:max-h-[400px]"
     >
@@ -152,8 +259,15 @@ function MapPanel({
           choosingOrigin={choosingOrigin}
           onOriginSelect={onOriginSelect}
         />
+        <ChillZoneMapControl
+          active={chillMode}
+          destination={selectedDestination}
+          zones={nearbyZones}
+          selectedZone={activeZone}
+          markerRefs={markerRefs}
+        />
         <TileLayer
-          attribution="&copy; OpenStreetMap contributors"
+          attribution="Place data &copy; OpenStreetMap contributors"
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           eventHandlers={{
             tileerror: () => setTileError(true),
@@ -212,9 +326,11 @@ function MapPanel({
               alt={destination.name}
               riseOnHover
               icon={destinationIcons[shownLevel]}
+              opacity={chillMode && destination.id !== selectedDestination?.id ? 0.22 : 1}
               eventHandlers={{
-                click: () => handleMarkerClick(destination),
+                click: () => { if (!chillMode || destination.id === selectedDestination?.id) handleMarkerClick(destination) },
               }}
+              interactive={!chillMode || destination.id === selectedDestination?.id}
             >
               <Popup closeButton={false}>
                 <div className="destination-popup">
@@ -265,6 +381,42 @@ function MapPanel({
             </Marker>
           )
         })}
+        {chillMode && selectedDestination && (
+          <>
+            <Circle
+              center={[selectedDestination.lat, selectedDestination.lng]}
+              radius={CHILL_ZONE_RADIUS_M}
+              pathOptions={{
+                color: '#d47739',
+                weight: 2,
+                fillColor: '#f2bd75',
+                fillOpacity: 0.13,
+              }}
+            />
+            {nearbyZones.map((zone, index) =>
+              zone.lat !== null && zone.lng !== null ? (
+              <Marker
+                key={zone.osmId}
+                ref={(marker) => {
+                  markerRefs.current[zone.osmId] = marker
+                }}
+                position={[zone.lat, zone.lng]}
+                icon={chillZoneIcon(index + 1)}
+                zIndexOffset={1000}
+              >
+                <Popup>
+                  <div className="destination-popup">
+                    <p className="destination-popup-name">{zone.name}</p>
+                    <p className="destination-popup-details">
+                      {zone.type.replaceAll('_', ' ')} · {zone.distanceM} m away
+                    </p>
+                  </div>
+                </Popup>
+              </Marker>
+              ) : null,
+            )}
+          </>
+        )}
       </MapContainer>
       <div
         aria-label="Estimated crowd level colours"
@@ -317,6 +469,55 @@ function MapPanel({
         </div>
       )}
     </section>
+      {chillMode && (
+        <div className="rounded-2xl border border-[#e5e9e2] bg-white p-4 sm:p-5">
+          <h3 className="font-semibold text-[#18332e]">
+            ChillZones within 2.5 km{' '}
+            <span className="font-normal text-[#758078]">
+              ({nearbyZones.length})
+            </span>
+          </h3>
+          <p className="mt-1 text-xs leading-5 text-[#758078]">
+            Suggestions, hours not verified, straight-line distance
+          </p>
+          {nearbyZones.length ? (
+            <ol className="mt-3 divide-y divide-[#edf0eb]">
+              {nearbyZones.map((zone, index) => (
+                <li key={zone.osmId}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedZone(zone)}
+                    disabled={zone.lat === null || zone.lng === null}
+                    className="flex w-full items-center gap-3 py-3 text-left"
+                  >
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#d47739] text-sm font-bold text-white">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-[#18332e]">
+                        {zone.name}
+                      </span>
+                      <span className="text-xs capitalize text-[#758078]">
+                        {zone.lat === null
+                          ? 'Location not found'
+                          : zone.type.replaceAll('_', ' ')}
+                      </span>
+                    </span>
+                    <span className="text-sm tabular-nums text-[#526158]">
+                      {zone.distanceM === null ? '—' : `${zone.distanceM} m`}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-3 text-sm text-[#758078]">
+              No ChillZones listed for this place.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

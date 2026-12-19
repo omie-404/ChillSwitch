@@ -1,0 +1,248 @@
+{
+  "Battalion 06": [],
+  "Haveli Dharampura – Lakhori": [],
+  "Rustom’s": [],
+  "MGM Club": [],
+  "Café Coffee Day – Daryaganj": [],
+  "Chor Bizarre": [],
+  "Dramz Delhi": [],
+  "Cortasso Coffee & Bake House": [],
+  "Qla": [],
+  "Olive Bar & Kitchen": [],
+  "The Grammar Room": [
+    {
+      "lat": 28.6000106,
+      "lng": 77.2262255,
+      "name": "The Grammar Room",
+      "type": "restaurant",
+      "osmId": "node/12875503327",
+      "displayName": "The Grammar Room, Khan Market, Rabindra Nagar, Central Vista, New Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Aban by Thai High": [],
+  "Café Lota": [
+    {
+      "lat": 28.6131498,
+      "lng": 77.2426321,
+      "name": "Cafe Lota",
+      "type": "cafe",
+      "osmId": "node/5612013246",
+      "displayName": "Cafe Lota, Bhairon Marg, Central, Delhi, South East Delhi, Delhi, 110503, India"
+    }
+  ],
+  "Indian Accent": [
+    {
+      "lat": 28.5917587,
+      "lng": 77.2379033,
+      "name": "Indian Accent",
+      "type": "restaurant",
+      "osmId": "node/5218620423",
+      "displayName": "Indian Accent, Lodhi Road, Central, Delhi, South East Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Elan – The Lodhi": [],
+  "Cirrus 9 – The Oberoi": [],
+  "Machan": [],
+  "Gulati Restaurant": [
+    {
+      "lat": 28.6078499,
+      "lng": 77.2300673,
+      "name": "Gulati",
+      "type": "restaurant",
+      "osmId": "node/4628544689",
+      "displayName": "Gulati, 6, Pandara Road, Pandara Park, Central Vista, New Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Pindi Restaurant": [
+    {
+      "lat": 28.6078554,
+      "lng": 77.2296194,
+      "name": "Pindi",
+      "type": "restaurant",
+      "osmId": "node/5109833022",
+      "displayName": "Pindi, 16, Pandara Road, Pandara Park, Central Vista, New Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Have More": [
+    {
+      "lat": 28.6077919,
+      "lng": 77.2297742,
+      "name": "Have more",
+      "type": "restaurant",
+      "osmId": "node/10250892907",
+      "displayName": "Have more, Shri Barada Ukil Marg, Pandara Park, Central Vista, New Delhi, Delhi, 110003, India"
+    },
+    {
+      "lat": 28.7221596,
+      "lng": 77.1331315,
+      "name": "Have More",
+      "type": "fast_food",
+      "osmId": "node/12669960393",
+      "displayName": "Have More, Doctor Kailash Nath Katju Marg, Sector 13, Sector 15, Sector 13, Rohini, Delhi, North West Delhi, Delhi, 110089, India"
+    }
+  ],
+  "Ichiban": [
+    {
+      "lat": 28.6077837,
+      "lng": 77.2298805,
+      "name": "Ichiban",
+      "type": "restaurant",
+      "osmId": "node/10250904256",
+      "displayName": "Ichiban, Shri Barada Ukil Marg, Pandara Park, Central Vista, New Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Mamagoto – Khan Market": [],
+  "Out of the Box – Khan Market": [
+    {
+      "lat": 28.5997702,
+      "lng": 77.2261911,
+      "name": "Out Of The Box (OTB)",
+      "type": "cafe",
+      "osmId": "node/4535103790",
+      "displayName": "Out Of The Box (OTB), Khan Market, Rabindra Nagar, Central Vista, New Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Epicuria Food & Entertainment Hub": [],
+  "Berc’s – Nehru Place": [],
+  "Mainland China – Nehru Place": [],
+  "The Yellow Chilli – Nehru Place": [],
+  "Café Coffee Day – The Great Eastern Centre": [],
+  "Café Coffee Day – Dinar Bhavan": [],
+  "Haldira’s – Parsvnath Mall": [],
+  "Café Coffee Day – Parsvnath Mall": [],
+  "Premvati Food Court": [],
+  "Anandam – Mayur Vihar": [],
+  "Chawl’s – Mayur Vihar": [],
+  "Domin’s Pizza – Mayur Vihar": [],
+  "United Coffee House": [
+    {
+      "lat": 28.5514607,
+      "lng": 77.251537,
+      "name": "United Coffee House",
+      "type": "cafe",
+      "osmId": "node/6403528199",
+      "displayName": "United Coffee House, Nehru Place Road, Nehru Place, South, Delhi, South Delhi, Delhi, 110019, India"
+    },
+    {
+      "lat": 28.6323784,
+      "lng": 77.2213733,
+      "name": "United Coffee House",
+      "type": "restaurant",
+      "osmId": "node/6161689896",
+      "displayName": "United Coffee House, 15, Inner Circle, Kashmiri Market, Connaught Place, New Delhi, Delhi, 110001, India"
+    }
+  ],
+  "The Big Chill Café": [
+    {
+      "lat": 28.5997717,
+      "lng": 77.2261395,
+      "name": "The Big Chill",
+      "type": "cafe",
+      "osmId": "node/10982334987",
+      "displayName": "The Big Chill, Khan Market, Rabindra Nagar, Central Vista, New Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Warehouse Café": [
+    {
+      "lat": 28.6337779,
+      "lng": 77.2210359,
+      "name": "Warehouse Café",
+      "type": "restaurant",
+      "osmId": "way/1233269501",
+      "displayName": "Warehouse Café, Inner Circle, Kashmiri Market, Connaught Place, New Delhi, Delhi, 110001, India"
+    }
+  ],
+  "Connaught Place SOCIAL": [],
+  "Café Sandoz": [
+    {
+      "lat": 28.5887593,
+      "lng": 77.169349,
+      "name": "Café Sandoz",
+      "type": "restaurant",
+      "osmId": "node/11813626426",
+      "displayName": "Café Sandoz, Benito Juarez Marg, Moti Bagh, South, Delhi, South Delhi, Delhi, 110021, India"
+    },
+    {
+      "lat": 28.6301159,
+      "lng": 77.2197367,
+      "name": "Cafe Sandoz",
+      "type": "bar",
+      "osmId": "node/6161987877",
+      "displayName": "Cafe Sandoz, Outer Circle, Kashmiri Market, Connaught Place, New Delhi, Delhi, 110001, India"
+    },
+    {
+      "lat": 28.5462569,
+      "lng": 77.1967987,
+      "name": "Cafe Sandoz",
+      "type": "restaurant",
+      "osmId": "node/14048312369",
+      "displayName": "Cafe Sandoz, SDA Market, Outer Ring Road, Hauz Khas Enclave, Hauz Khas, South, New Delhi, South Delhi, Delhi, 110016, India"
+    }
+  ],
+  "Third Wave Coffee – Connaught Place": [
+    {
+      "lat": 28.6326172,
+      "lng": 77.2215248,
+      "name": "Third Wave Coffee Roasters",
+      "type": "cafe",
+      "osmId": "way/1306328990",
+      "displayName": "Third Wave Coffee Roasters, 11, Inner Circle, Kashmiri Market, Connaught Place, New Delhi, Delhi, 110001, India"
+    },
+    {
+      "lat": 28.6342972,
+      "lng": 77.2201096,
+      "name": "Third Wave Coffee Roasters",
+      "type": "cafe",
+      "osmId": "way/1251938028",
+      "displayName": "Third Wave Coffee Roasters, Radial Road 4, Kashmiri Market, Connaught Place, New Delhi, Delhi, 110001, India"
+    }
+  ],
+  "Fat Lul’s Café & Bar": [],
+  "KLAP": [],
+  "G SULTAN DHABA": [],
+  "All American Diner – India Habitat Centre": [],
+  "Carnatic Cafe – Meherchand Market": [],
+  "Nun Kun – Meherchand Market": [
+    {
+      "lat": 28.5847449,
+      "lng": 77.2266409,
+      "name": "Nun Kun by Greenr Cafe",
+      "type": "bakery",
+      "osmId": "node/13333191361",
+      "displayName": "Nun Kun by Greenr Cafe, Shop No. 56, Fifth Avenue Road, Lodhi Art District, Lodhi Colony, Central, Delhi, South East Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Perch Wine & Coffee Bar – Khan Market": [
+    {
+      "lat": 28.599927,
+      "lng": 77.2262951,
+      "name": "Perch - Wine & Coffee Bar",
+      "type": "bar",
+      "osmId": "node/4857802525",
+      "displayName": "Perch - Wine & Coffee Bar, 71, Khan Market, Rabindra Nagar, Central Vista, New Delhi, Delhi, 110003, India"
+    }
+  ],
+  "Greenr Café – Shahpur Jat": [],
+  "Spaced Out Café – Shahpur Jat": [],
+  "Game On Board – Sadhna Enclave": [],
+  "Electrobot Gaming Café – Shivalik": [],
+  "Jungle Jamboree – Select Citywalk": [],
+  "The Neon Bowl & Café – Select Citywalk": [],
+  "Jungle Fury Café": [],
+  "Café Coffee Day – PSRI Hospital": [],
+  "Immortal Gaming Café – Satya Niketan": [
+    {
+      "lat": 28.5879768,
+      "lng": 77.1688142,
+      "name": "Immortal Gaming Cafe",
+      "type": "cafe",
+      "osmId": "node/11813666366",
+      "displayName": "Immortal Gaming Cafe, Street A, Satya Niketan, Moti Bagh, South, Delhi, South Delhi, Delhi, 110021, India"
+    }
+  ],
+  "Fig at Malcha": [],
+  "Café Coffee Day – BPCL Chanakyapuri": [],
+  "The Potbelly Rooftop Café": [],
+  "Diggin – Chanakyapuri": [],
+  "AMA Café – Majnu ka Tilla": []
+}

@@ -50,6 +50,32 @@
   transform: scale(1.15);
 }
 
+.chill-zone-marker-wrapper {
+  border: 0;
+  background: transparent;
+}
+
+.chill-zone-marker {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+  border-radius: 50% 50% 50% 0;
+  background: #d47739;
+  box-shadow: 0 2px 7px rgb(45 37 22 / 32%);
+  color: white;
+  font-size: 12px;
+  font-weight: 800;
+  transform: rotate(-45deg);
+}
+
+.chill-zone-marker > span {
+  display: inline-block;
+  transform: rotate(45deg);
+}
+
 .leaflet-container {
   z-index: 0;
   height: 100%;

@@ -265,7 +265,7 @@ only the Delhi Sikh Gurdwara Management Committee source is retained, and its
 current visitor hours remain unverified. Dilli Haat's INA schedule is not
 inferred from other Dilli Haat locations.
 
-Map tiles use the OpenStreetMap Foundation’s standard tile endpoint,
+Map tiles use the OpenStreetMap Foundatio’s standard tile endpoint,
 `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, and keep the required visible
 attribution. The public tile service is best-effort and has no service-level
 guarantee.
@@ -349,3 +349,18 @@ check-in routes and shared AWS resources. AWS Budgets provide delayed alerts,
 not a guaranteed hard spending cap; review actual usage in the AWS console.
 
 Features will be added one phase at a time.
+
+## ChillZones
+
+The offline dataset in `src/data/chillZones.json` contains the six requested
+venue names for each destination. The one-time Nominatim geocoder caches one
+query per unique name in `src/data/chillZoneGeocodeCache.json`; unmatched names
+are kept in the dataset for follow-up. Only found venues within 2.5 km appear
+on the map. Missing coordinates are listed in
+`src/data/chillZoneMissingCoordinates.csv` for manual completion. Distances are
+straight-line; hours are not verified. The browser does not geocode venues at runtime. To refresh the data,
+maintainers can run `node scripts/geocode-chill-zones.mjs`; it uses a bounded
+Delhi viewbox, a descriptive User-Agent, and waits at least 1.1 seconds between
+Nominatim requests. The map view dims and disables other destination markers,
+draws the 2.5 km radius, and lists suggestions in distance order. OpenStreetMap
+contributors receive visible map attribution.
