@@ -381,7 +381,7 @@ function MapPanel({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className={`map-panel-shell${chillMode ? ' map-panel-shell--chill' : ''}`}>
       {selectedDestination && !chillMode && (
         <button
           type="button"
@@ -543,6 +543,7 @@ function MapPanel({
                       {shownLevel} · {shownScore}/100
                     </span>
                   </p>
+                  <div className={`destination-popup-crowd-bar crowd-level--${levelClass}`} aria-label={`Estimated crowd ${shownScore} out of 100`}><span style={{ width: `${shownScore}%` }} /></div>
                   {isRushTarget && (
                     <p className="destination-popup-note">
                       Rush simulation adds {simulationSettings.rushCrowdIncrease}{' '}
@@ -675,7 +676,7 @@ function MapPanel({
         </div>
       )}
     </section>
-      <div className="hidden max-[899px]:block">
+      <div className="map-mobile-legend hidden max-[899px]:block">
         <CrowdEstimateLegend
           id="hourly-crowd-estimate-info-mobile"
           simulatedTime={simulatedTime}

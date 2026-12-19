@@ -5,6 +5,8 @@ import { isFloatingPillHidden, nextFloatingPillVisibility, scrollPageToTop } fro
 import RecommendationPanel from './components/RecommendationPanel'
 import SimulationPanel from './components/SimulationPanel'
 import WeatherPanel from './components/WeatherPanel'
+import RoutePanel from './components/RoutePanel'
+import { getWeatherCondition } from './engine/weather'
 import {
   formatReportFreshness,
   getCrowdReportSummary,
@@ -378,6 +380,8 @@ function App() {
   const [simulationState, setSimulationState] = useState(null)
   const [simulationStatus, setSimulationStatus] = useState('loading')
   const [simulationError, setSimulationError] = useState('')
+  const [weatherOpen, setWeatherOpen] = useState(false)
+  const [demoOpen, setDemoOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -678,141 +682,43 @@ function App() {
 
   return (
     <>
-    <div className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col px-5 sm:px-8 lg:px-12">
-      <header className="flex items-center gap-3 border-b border-[#e5e9e2] py-5 sm:py-6">
-        <img
-          ref={headerLogoRef}
-          src="/brand/chillswitch-logo.png"
-          alt="ChillSwitch — Make winter trips easy."
-          className={`h-auto w-[min(280px,72vw)] object-contain object-left${splashMounted ? ' header-logo--covered' : ''}`}
-        />
-      </header>
-
-      <main className="flex-1 py-8 sm:py-11">
-        <div className={`reveal-section reveal-section--intro mb-6 max-w-2xl sm:mb-8${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
-          <p className="text-[11px] font-semibold tracking-[0.02em] text-[#478174]">
-            Travel at your own pace
-          </p>
-          <h2 className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.045em] text-[#18332e] sm:text-3xl">
-            Make room for a better day.
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)] sm:gap-6">
-          <div className={`reveal-section reveal-section--map${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
-          <MapPanel
-            onSelect={handleSelectDestination}
-            origin={origin}
-            route={route}
-            choosingOrigin={choosingOrigin}
-            reportSummary={reportSummary}
-            reportStatus={reportStatus}
-            selectedDestinationId={selected?.id}
-            selectedDestination={selected}
-            currentTime={currentTime}
-            simulationState={simulationState}
-            onOriginSelect={handleSetOrigin}
-            onCancelOriginSelection={() => setChoosingOrigin(false)}
-          />
+      <div className="redesign-app" id="top">
+        <header className="redesign-topbar">
+          <a ref={headerLogoRef} className={`brand-lockup${splashMounted ? ' header-logo--covered' : ''}`} href="#top" aria-label="ChillSwitch home">
+            <img className="brand-lockup-desktop" src="/brand/chillswitch-logo.png" alt="ChillSwitch ? Make winter trips easy." />
+            <img className="brand-lockup-star" src="/brand/chillswitch-star.svg" alt="" />
+            <span className="brand-lockup-mobile">ChillSwitch</span><span className="brand-lockup-tagline">Make winter trips easy.</span>
+          </a>
+          <div className="topbar-actions">
+            <button className="weather-pill" type="button" aria-expanded={weatherOpen} onClick={() => setWeatherOpen((open) => !open)}>
+              <span aria-hidden="true">{simulationState?.weather?.current?.weatherCode != null ? getWeatherCondition(simulationState.weather.current.weatherCode) : 'Clear'}</span>
+              <span>{simulationState?.weather?.current?.temperatureC != null ? `${Math.round(simulationState.weather.current.temperatureC)}\u00b0C` : 'Weather syncing'}</span>
+              <span className="weather-sync">Delhi {'\u00b7'} {simulationState?.weather?.syncedAt ? `synced ${new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date(simulationState.weather.syncedAt))}` : 'forecast pending'}</span>
+            </button>
+            {weatherOpen && <div className="weather-popover"><WeatherPanel weather={simulationState?.weather} status={simulationStatus} /><p>Open-Meteo forecast estimates can change.</p></div>}
+            <button className="demo-toggle" type="button" aria-expanded={demoOpen} onClick={() => setDemoOpen((open) => !open)}><span>Demo mode</span><i aria-hidden="true" /></button>
           </div>
+        </header>
+        <main className="app-workspace">
           <div className={`reveal-section reveal-section--side${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
-          <RouteInspector
-            selected={selected}
-            origin={origin}
-            route={route}
-            routeStatus={routeStatus}
-            routeError={routeError}
-            isLocating={isLocating}
-            onUseCurrentLocation={handleUseCurrentLocation}
-            onChooseOrigin={handleChooseOrigin}
-            recommendationPanel={
-              <RecommendationPanel
-                origin={origin}
-                intent={recommendationIntent}
-                status={recommendationStatus}
-                recommendations={
-                  recommendationData?.recommendations ?? []
-                }
-                weatherExclusions={
-                  recommendationData?.weatherExclusions ?? []
-                }
-                dataNote={recommendationData?.dataNote ?? ''}
-                error={recommendationError}
-                onIntentChange={setRecommendationIntent}
-                onRefresh={() =>
-                  setRecommendationRefreshCount((count) => count + 1)
-                }
-                onSelect={handleSelectDestination}
-              />
-            }
-            weatherPanel={
-              <WeatherPanel
-                weather={simulationState?.weather}
-                status={simulationStatus}
-              />
-            }
-            simulationPanel={
-              <SimulationPanel
-                state={simulationState}
-                selected={selected}
-                status={simulationStatus}
-                error={simulationError}
-                onAction={handleSimulationAction}
-              />
-            }
-            crowdReportPanel={
-              selected && (
-                <CrowdReportPanel
-                  destination={selected}
-                  summary={reportSummary}
-                  status={reportStatus}
-                  error={reportError}
-                  message={reportMessage}
-                  selectedLevel={selectedCrowdLevel}
-                  isSubmitting={isSubmittingReport}
-                  currentTime={currentTime}
-                  onSelectLevel={setSelectedCrowdLevel}
-                  onSubmit={handleSubmitReport}
-                />
-              )
-            }
-            onClearOrigin={() => {
-              setOrigin(null)
-              setRoute(null)
-              setRouteError('')
-              setRouteStatus('idle')
-              setRecommendationData(null)
-              setRecommendationStatus('idle')
-              setRecommendationError('')
-            }}
-            onClearDestination={() => {
-              selectedDestinationId.current = null
-              setSelected(null)
-              setReportSummary(null)
-              setReportStatus('idle')
-              setReportError('')
-              setReportMessage('')
-              setRoute(null)
-              setRouteError('')
-              setRouteStatus('idle')
-            }}
-            onRetryRoute={() => {
-              setRoute(null)
-              setRouteError('')
-              setRouteStatus('loading')
-              setRetryCount((count) => count + 1)
-            }}
-          />
+            <RoutePanel selected={selected} origin={origin} route={route} routeStatus={routeStatus} routeError={routeError} isLocating={isLocating} currentTime={currentTime} reportSummary={reportSummary} simulationState={simulationState}
+              onUseCurrentLocation={handleUseCurrentLocation} onChooseOrigin={handleChooseOrigin}
+              recommendationPanel={<RecommendationPanel origin={origin} intent={recommendationIntent} status={recommendationStatus} recommendations={recommendationData?.recommendations ?? []} weatherExclusions={recommendationData?.weatherExclusions ?? []} dataNote={recommendationData?.dataNote ?? ''} error={recommendationError} onIntentChange={setRecommendationIntent} onRefresh={() => setRecommendationRefreshCount((count) => count + 1)} onSelect={handleSelectDestination} />}
+              crowdReportPanel={selected && <CrowdReportPanel destination={selected} summary={reportSummary} status={reportStatus} error={reportError} message={reportMessage} selectedLevel={selectedCrowdLevel} isSubmitting={isSubmittingReport} currentTime={currentTime} onSelectLevel={setSelectedCrowdLevel} onSubmit={handleSubmitReport} />}
+              onClearOrigin={() => { setOrigin(null); setRoute(null); setRouteError(''); setRouteStatus('idle'); setRecommendationData(null); setRecommendationStatus('idle'); setRecommendationError('') }}
+              onClearDestination={() => { selectedDestinationId.current = null; setSelected(null); setReportSummary(null); setReportStatus('idle'); setReportError(''); setReportMessage(''); setRoute(null); setRouteError(''); setRouteStatus('idle') }}
+              onClearAll={() => { setOrigin(null); selectedDestinationId.current = null; setSelected(null); setReportSummary(null); setReportStatus('idle'); setReportError(''); setReportMessage(''); setRoute(null); setRouteError(''); setRouteStatus('idle'); setRecommendationData(null); setRecommendationStatus('idle'); setRecommendationError('') }}
+              onRetryRoute={() => { setRoute(null); setRouteError(''); setRouteStatus('loading'); setRetryCount((count) => count + 1) }} />
           </div>
-        </div>
-      </main>
-
-      <footer className="border-t border-[#e5e9e2] py-4 text-[11px] leading-relaxed text-[#758078] sm:text-xs">
-        Crowd data is simulated. Baseline patterns from public sources. See README.
-      </footer>
-    </div>
-    <FloatingPill splashMounted={splashMounted} />
-    <SplashIntro targetRef={headerLogoRef} onUnmount={handleSplashUnmount} />
+          <div className={`reveal-section reveal-section--map${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
+            <MapPanel onSelect={handleSelectDestination} origin={origin} route={route} choosingOrigin={choosingOrigin} reportSummary={reportSummary} reportStatus={reportStatus} selectedDestinationId={selected?.id} selectedDestination={selected} currentTime={currentTime} simulationState={simulationState} onOriginSelect={handleSetOrigin} onCancelOriginSelection={() => setChoosingOrigin(false)} />
+          </div>
+          <div className="redesign-footer">Crowd estimates are planning guidance, not live headcounts. Check official site information before visiting.</div>
+        </main>
+        {demoOpen && <div className="demo-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDemoOpen(false) }}><aside className="demo-drawer" role="dialog" aria-modal="true" aria-label="Demo mode"><button className="demo-close" type="button" aria-label="Close demo mode" onClick={() => setDemoOpen(false)}>?</button><SimulationPanel state={simulationState} selected={selected} status={simulationStatus} error={simulationError} onAction={handleSimulationAction} /></aside></div>}
+      </div>
+      <FloatingPill splashMounted={splashMounted} />
+      <SplashIntro targetRef={headerLogoRef} onUnmount={handleSplashUnmount} />
     </>
   )
 }
