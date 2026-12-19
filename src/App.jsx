@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import MapPanel from './components/MapPanel'
+import SplashIntro from './components/SplashIntro'
+import { isFloatingPillHidden, nextFloatingPillVisibility, scrollPageToTop } from './utils/splashLifecycle'
 import RecommendationPanel from './components/RecommendationPanel'
 import SimulationPanel from './components/SimulationPanel'
 import WeatherPanel from './components/WeatherPanel'
@@ -16,18 +18,53 @@ import {
 } from './services/simulation'
 
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
+export const REVEAL_MODE = 'fade'
 
-function BrandMark() {
+function FloatingPill({ splashMounted }) {
+  const [visible, setVisible] = useState(false)
+  const visibleRef = useRef(false)
+
+  useEffect(() => {
+    if (splashMounted) {
+      visibleRef.current = false
+      setVisible(false)
+      return undefined
+    }
+
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const next = nextFloatingPillVisibility(window.scrollY, visibleRef.current)
+      if (next !== visibleRef.current) {
+        visibleRef.current = next
+        setVisible(next)
+      }
+    }
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+    onScroll()
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [splashMounted])
+
+  const hidden = isFloatingPillHidden(visible, splashMounted)
   return (
-    <span
-      aria-hidden="true"
-      className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#163d38] text-[#d9f3c5] shadow-sm shadow-[#163d38]/20"
+    <button
+      type="button"
+      aria-label="ChillSwitch, back to top"
+      aria-hidden={hidden}
+      tabIndex={hidden ? -1 : 0}
+      className={`floating-brand-pill${visible && !splashMounted ? ' floating-brand-pill--visible' : ''}`}
+      onClick={() => scrollPageToTop(window, window.matchMedia('(prefers-reduced-motion: reduce)').matches)}
     >
-      <svg viewBox="0 0 24 24" className="size-6 fill-current">
-        <path d="m12 2.5 2.55 6.95L21.5 12l-6.95 2.55L12 21.5l-2.55-6.95L2.5 12l6.95-2.55L12 2.5Z" />
-        <circle cx="12" cy="12" r="1.65" className="fill-[#163d38]" />
-      </svg>
-    </span>
+      <img src="/brand/chillswitch-star.svg" alt="" />
+      <span>ChillSwitch</span>
+    </button>
   )
 }
 
@@ -308,6 +345,13 @@ function CrowdReportPanel({
 }
 
 function App() {
+  const headerLogoRef = useRef(null)
+  const [splashMounted, setSplashMounted] = useState(true)
+  const [splashFinished, setSplashFinished] = useState(false)
+  const handleSplashUnmount = useCallback(() => {
+    setSplashMounted(false)
+    setSplashFinished(true)
+  }, [])
   const [selected, setSelected] = useState(null)
   const selectedDestinationId = useRef(null)
   const [reportSummary, setReportSummary] = useState(null)
@@ -633,22 +677,20 @@ function App() {
   }
 
   return (
+    <>
     <div className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col px-5 sm:px-8 lg:px-12">
       <header className="flex items-center gap-3 border-b border-[#e5e9e2] py-5 sm:py-6">
-        <BrandMark />
-        <div>
-          <h1 className="text-xl font-semibold tracking-[-0.04em] text-[#163d38] sm:text-2xl">
-            ChillSwitch
-          </h1>
-          <p className="mt-0.5 text-xs leading-5 text-[#6f7a72] sm:text-sm">
-            Smarter travel. Less crowd. Better experiences.
-          </p>
-        </div>
+        <img
+          ref={headerLogoRef}
+          src="/brand/chillswitch-logo.png"
+          alt="ChillSwitch — Make winter trips easy."
+          className={`h-auto w-[min(280px,72vw)] object-contain object-left${splashMounted ? ' header-logo--covered' : ''}`}
+        />
       </header>
 
       <main className="flex-1 py-8 sm:py-11">
-        <div className="mb-6 max-w-2xl sm:mb-8">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#478174]">
+        <div className={`reveal-section reveal-section--intro mb-6 max-w-2xl sm:mb-8${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
+          <p className="text-[11px] font-semibold tracking-[0.02em] text-[#478174]">
             Travel at your own pace
           </p>
           <h2 className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.045em] text-[#18332e] sm:text-3xl">
@@ -657,6 +699,7 @@ function App() {
         </div>
 
         <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)] sm:gap-6">
+          <div className={`reveal-section reveal-section--map${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
           <MapPanel
             onSelect={handleSelectDestination}
             origin={origin}
@@ -671,6 +714,8 @@ function App() {
             onOriginSelect={handleSetOrigin}
             onCancelOriginSelection={() => setChoosingOrigin(false)}
           />
+          </div>
+          <div className={`reveal-section reveal-section--side${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
           <RouteInspector
             selected={selected}
             origin={origin}
@@ -758,6 +803,7 @@ function App() {
               setRetryCount((count) => count + 1)
             }}
           />
+          </div>
         </div>
       </main>
 
@@ -765,6 +811,9 @@ function App() {
         Crowd data is simulated. Baseline patterns from public sources. See README.
       </footer>
     </div>
+    <FloatingPill splashMounted={splashMounted} />
+    <SplashIntro targetRef={headerLogoRef} onUnmount={handleSplashUnmount} />
+    </>
   )
 }
 

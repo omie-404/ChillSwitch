@@ -255,6 +255,40 @@ function MapSetup({ origin, route, choosingOrigin, onOriginSelect }) {
   return null
 }
 
+function CrowdEstimateLegend({ simulatedTime, hourLabel, open, id }) {
+  return (
+    <div
+      id={id}
+      role="note"
+      aria-hidden={!open}
+      className={`pointer-events-auto w-[min(260px,calc(100vw-56px))] rounded-xl border border-white/80 bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur-sm transition-[max-height,opacity,transform] duration-400 ease-in-out max-[899px]:w-full ${open ? 'max-h-40 translate-y-0 scale-100 opacity-100' : 'pointer-events-none max-h-0 translate-y-1 scale-[0.98] overflow-hidden opacity-0'}`}
+    >
+      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
+        {simulatedTime ? 'Simulated hourly crowd estimate' : 'Hourly crowd estimate'}{' '}
+        · {hourLabel} Delhi time
+      </p>
+      <p className="mb-1.5 text-[9px] leading-3 text-[#829087]">
+        User-provided hourly estimates, not live headcounts. Recent reports load
+        for the selected place.
+      </p>
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {crowdLevels.map((level) => (
+          <span
+            key={level}
+            className="flex items-center gap-1.5 text-[10px] text-[#526158]"
+          >
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full crowd-level--${level.toLowerCase()}`}
+            />
+            {level}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function MapPanel({
   onSelect,
   origin,
@@ -496,6 +530,10 @@ function MapPanel({
                   <p className="destination-popup-details">
                     {destination.type} · Reference capacity{' '}
                     {destination.capacity.toLocaleString('en-IN')}
+                    {' '}(assumption)
+                  </p>
+                  <p className="destination-popup-note">
+                    Prototype planning value; no published site capacity source.
                   </p>
                   <p className="destination-popup-crowd">
                     Estimated crowd index ·{' '}
@@ -588,39 +626,20 @@ function MapPanel({
         }}
       >
         <div
-          id="hourly-crowd-estimate-info"
-          role="tooltip"
-          aria-hidden={!crowdInfoOpen}
-          className={`pointer-events-auto absolute bottom-14 left-0 w-[min(260px,calc(100vw-56px))] rounded-xl border border-white/80 bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur-sm transition-[opacity,transform] duration-400 ease-in-out ${crowdInfoOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-1 scale-[0.98] opacity-0'}`}
+          className="absolute bottom-14 left-0 max-[899px]:hidden"
         >
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
-              {simulatedTime ? 'Simulated hourly crowd estimate' : 'Hourly crowd estimate'}{' '}
-              · {hourLabel} Delhi time
-            </p>
-            <p className="mb-1.5 text-[9px] leading-3 text-[#829087]">
-              User-provided hourly estimates, not live headcounts. Recent reports
-              load for the selected place.
-            </p>
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {crowdLevels.map((level) => (
-                <span
-                  key={level}
-                  className="flex items-center gap-1.5 text-[10px] text-[#526158]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`size-2 rounded-full crowd-level--${level.toLowerCase()}`}
-                  />
-                  {level}
-                </span>
-              ))}
-            </div>
+          <CrowdEstimateLegend
+            id="hourly-crowd-estimate-info-desktop"
+            simulatedTime={simulatedTime}
+            hourLabel={hourLabel}
+            open={crowdInfoOpen}
+          />
         </div>
         <button
           type="button"
           aria-label="Show hourly crowd estimate"
           aria-expanded={crowdInfoOpen}
-          aria-controls="hourly-crowd-estimate-info"
+          aria-controls="hourly-crowd-estimate-info-desktop hourly-crowd-estimate-info-mobile"
           onClick={() => setCrowdInfoOpen(true)}
           onPointerUp={(event) => {
             if (event.pointerType === 'touch') {
@@ -656,6 +675,14 @@ function MapPanel({
         </div>
       )}
     </section>
+      <div className="hidden max-[899px]:block">
+        <CrowdEstimateLegend
+          id="hourly-crowd-estimate-info-mobile"
+          simulatedTime={simulatedTime}
+          hourLabel={hourLabel}
+          open={crowdInfoOpen}
+        />
+      </div>
       {chillMode && (
         <div className="rounded-2xl border border-[#e5e9e2] bg-white p-4 sm:p-5">
           <h3 className="font-semibold text-[#18332e]">
