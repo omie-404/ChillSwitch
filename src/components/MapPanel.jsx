@@ -24,6 +24,28 @@ import {
 import { estimateCrowd, getCrowdLevel } from '../engine/crowd'
 import { formatReportFreshness } from '../services/checkins'
 import { simulationSettings } from '../config/simulation'
+import { getRouteVisibleZoom, getVisibleAreaMapCenter } from '../utils/mapCamera'
+
+function measureMapInsets() {
+  if (!window.matchMedia('(max-width: 1023px)').matches) return { top: 0, bottom: 0, width: 0, height: 0 }
+  const selectors = ['.redesign-topbar .brand-lockup', '.redesign-topbar .weather-pill', '.map-panel-shell > button']
+  const top = selectors.flatMap((selector) => [...document.querySelectorAll(selector)])
+    .map((element) => element.getBoundingClientRect())
+    .filter((rect) => rect.width && rect.height && rect.bottom > 0)
+    .reduce((bottom, rect) => Math.max(bottom, rect.bottom), 0)
+  const sheet = document.querySelector('.route-panel')?.getBoundingClientRect()
+  return {
+    top: top ? top + 8 : 0,
+    bottom: sheet ? Math.max(0, window.innerHeight - sheet.top + 8) : 0,
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }
+}
+
+function centreLatLng(map, latlng, zoom, insets, duration = 0.25) {
+  const adjusted = getVisibleAreaMapCenter(map, latlng, zoom, insets)
+  map.flyTo(adjusted, zoom, { duration })
+}
 
 const destinationPositions = destinations.map(({ lat, lng }) => [lat, lng])
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
@@ -35,36 +57,39 @@ const chillZoneIcon = (number) =>
     iconAnchor: [15, 34],
   })
 
-function DestinationFocusControl({ destination, requestId, zoomIn }) {
+function DestinationFocusControl({ destination, origin, requestId, zoomIn, sheetSnap, insets }) {
   const map = useMap()
   const focusBase = useRef({ destinationId: null, zoom: null })
+  const desiredZoom = useRef(null)
+  const lastRequestId = useRef(0)
+  const sheetSnapRef = useRef(sheetSnap)
+  sheetSnapRef.current = sheetSnap
 
   useEffect(() => {
-    if (!destination || !requestId) return
+    if (!destination) return
+    const mobile = window.matchMedia('(max-width: 1023px)').matches
+    if (mobile && sheetSnapRef.current === 'full') return
+    if (focusBase.current.destinationId !== destination.id) {
+      focusBase.current = { destinationId: destination.id, zoom: map.getZoom() }
+      desiredZoom.current = focusBase.current.zoom
+    }
+    if (requestId && requestId !== lastRequestId.current) {
+      lastRequestId.current = requestId
+      desiredZoom.current = zoomIn
+        ? Math.min(map.getMaxZoom(), Math.max(focusBase.current.zoom + 2, 13))
+        : focusBase.current.zoom
+    }
     const frame = requestAnimationFrame(() => {
       map.invalidateSize({ pan: false })
-      if (focusBase.current.destinationId !== destination.id) {
-        focusBase.current = {
-          destinationId: destination.id,
-          zoom: map.getZoom(),
-        }
+      let zoom = desiredZoom.current ?? map.getZoom()
+      if (mobile && origin) {
+        zoom = getRouteVisibleZoom(map, destination, origin, zoom, insets)
+        desiredZoom.current = zoom
       }
-      const baseZoom = focusBase.current.zoom
-      const zoom = zoomIn
-        ? Math.min(map.getMaxZoom(), Math.max(baseZoom + 2, 13))
-        : baseZoom
-      const markerPoint = map.project([destination.lat, destination.lng], zoom)
-      const mapHeight = map.getSize().y
-      const adjustedCenter = map.unproject(
-        [markerPoint.x, markerPoint.y - mapHeight * 0.25],
-        zoom,
-      )
-
-      map.flyTo(adjustedCenter, zoom, { duration: 0.7 })
+      centreLatLng(map, [destination.lat, destination.lng], zoom, mobile ? insets : { top: 0, bottom: 0 }, mobile ? 0.25 : 0.7)
     })
-
     return () => cancelAnimationFrame(frame)
-  }, [destination, map, requestId, zoomIn])
+  }, [destination, origin, map, requestId, zoomIn, insets])
 
   return null
 }
@@ -120,6 +145,7 @@ function ChillZoneMapControl({
   markerRefs,
   crowdInfoOpen,
   onMapActivity,
+  insets,
 }) {
   const map = useMap()
   const wasActive = useRef(false)
@@ -165,9 +191,9 @@ function ChillZoneMapControl({
 
   useEffect(() => {
     if (!selectedZone) return
-    map.flyTo([selectedZone.lat, selectedZone.lng], Math.max(map.getZoom(), 16), { duration: 0.8 })
+    centreLatLng(map, [selectedZone.lat, selectedZone.lng], Math.max(map.getZoom(), 16), insets, 0.8)
     window.setTimeout(() => markerRefs.current[selectedZone.osmId]?.openPopup(), 850)
-  }, [map, markerRefs, selectedZone])
+  }, [map, markerRefs, selectedZone, insets])
   return null
 }
 const destinationIcons = Object.fromEntries(
@@ -214,7 +240,7 @@ function getCrowdReportNote(destinationId, reportSummary, reportStatus, now) {
   return `Not enough recent reports (${reportSummary.reportCount} in ${reportSummary.windowMinutes} min)${freshness}`
 }
 
-function MapSetup({ origin, route, choosingOrigin, onOriginSelect }) {
+function MapSetup({ origin, route, choosingOrigin, onOriginSelect, selectedDestination, sheetSnap, onCollapseSheet }) {
   const map = useMap()
 
   useMapEvents({
@@ -225,6 +251,8 @@ function MapSetup({ origin, route, choosingOrigin, onOriginSelect }) {
           lng: event.latlng.lng,
           label: 'Map pin',
         })
+      } else if (window.matchMedia('(max-width: 1023px)').matches && sheetSnap !== 'peek') {
+        onCollapseSheet?.()
       }
     },
   })
@@ -232,6 +260,8 @@ function MapSetup({ origin, route, choosingOrigin, onOriginSelect }) {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       map.invalidateSize()
+
+      if (window.matchMedia('(max-width: 1023px)').matches && selectedDestination) return
 
       if (route) {
         map.fitBounds(route.coordinates, { padding: [40, 40], maxZoom: 12 })
@@ -250,7 +280,7 @@ function MapSetup({ origin, route, choosingOrigin, onOriginSelect }) {
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [map, origin, route])
+  }, [map, origin, route, selectedDestination])
 
   return null
 }
@@ -302,6 +332,8 @@ function MapPanel({
   simulationState,
   onOriginSelect,
   onCancelOriginSelection,
+  sheetSnap,
+  onCollapseSheet,
 }) {
   const [tileError, setTileError] = useState(false)
   const [crowdInfoOpen, setCrowdInfoOpen] = useState(true)
@@ -313,7 +345,25 @@ function MapPanel({
   const [chillDestinationId, setChillDestinationId] = useState(null)
   const chillMode = selectedDestination?.id === chillDestinationId
   const [selectedZone, setSelectedZone] = useState(null)
+  const [mapInsets, setMapInsets] = useState(() => measureMapInsets())
   const markerRefs = useRef({})
+  useEffect(() => {
+    const update = () => setMapInsets((current) => {
+      const next = measureMapInsets()
+      return current.top === next.top && current.bottom === next.bottom &&
+        current.width === next.width && current.height === next.height ? current : next
+    })
+    update()
+    window.addEventListener('resize', update)
+    window.addEventListener('orientationchange', update)
+    const sheet = document.querySelector('.route-panel')
+    sheet?.addEventListener('transitionend', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('orientationchange', update)
+      sheet?.removeEventListener('transitionend', update)
+    }
+  }, [])
   useEffect(() => {
     crowdInfoTimer.current = window.setTimeout(() => {
       setCrowdInfoOpen(false)
@@ -375,6 +425,7 @@ function MapPanel({
     setDestinationFocusZoomIn(clickCount % 2 === 0)
     setDestinationFocus(destination)
     setDestinationFocusRequestId((requestId) => requestId + 1)
+    onCollapseSheet?.()
     if (onSelect) {
       onSelect(destination)
     }
@@ -436,11 +487,17 @@ function MapPanel({
           route={route}
           choosingOrigin={choosingOrigin}
           onOriginSelect={onOriginSelect}
+          selectedDestination={selectedDestination}
+          sheetSnap={sheetSnap}
+          onCollapseSheet={onCollapseSheet}
         />
         <DestinationFocusControl
-          destination={destinationFocus}
+          destination={window.matchMedia('(max-width: 1023px)').matches ? selectedDestination : destinationFocus}
           requestId={destinationFocusRequestId}
           zoomIn={destinationFocusZoomIn}
+          origin={origin}
+          sheetSnap={sheetSnap}
+          insets={mapInsets}
         />
         <DestinationPopupAutoClose />
         <ChillZoneMapControl
@@ -451,6 +508,7 @@ function MapPanel({
           markerRefs={markerRefs}
           crowdInfoOpen={crowdInfoOpen}
           onMapActivity={scheduleCrowdInfoClose}
+          insets={mapInsets}
         />
         <TileLayer
           attribution="Place data &copy; OpenStreetMap contributors"
@@ -522,8 +580,9 @@ function MapPanel({
                 closeButton={false}
                 className="destination-estimate-popup"
                 autoPan
-                autoPanPaddingTopLeft={[24, 56]}
-                autoPanPaddingBottomRight={[24, 24]}
+                keepInView
+                autoPanPaddingTopLeft={[16, mapInsets.top]}
+                autoPanPaddingBottomRight={[16, mapInsets.bottom]}
               >
                 <div className="destination-popup">
                   <p className="destination-popup-name">{destination.name}</p>
@@ -536,7 +595,6 @@ function MapPanel({
                     Prototype planning value; no published site capacity source.
                   </p>
                   <p className="destination-popup-crowd">
-                    Estimated crowd index ·{' '}
                     <span
                       className={`crowd-level-text crowd-level--${levelClass}`}
                     >

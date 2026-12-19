@@ -196,6 +196,8 @@ function App() {
     setSplashFinished(true)
   }, [])
   const [selected, setSelected] = useState(null)
+  const [mobileSheetSnap, setMobileSheetSnap] = useState('peek')
+  const handleSheetSnapChange = useCallback((snap) => setMobileSheetSnap(snap), [])
   const selectedDestinationId = useRef(null)
   const [reportSummary, setReportSummary] = useState(null)
   const [reportStatus, setReportStatus] = useState('idle')
@@ -386,6 +388,7 @@ function App() {
   }, [origin, selected, retryCount])
 
   function handleSelectDestination(destination) {
+    setMobileSheetSnap('peek')
     selectedDestinationId.current = destination.id
     setSelected(destination)
     setReportSummary(null)
@@ -517,6 +520,7 @@ function App() {
   }
 
   function handleChooseOrigin() {
+    setMobileSheetSnap('peek')
     setRouteError('')
     setChoosingOrigin(true)
   }
@@ -549,10 +553,12 @@ function App() {
               onClearOrigin={() => { setOrigin(null); setRoute(null); setRouteError(''); setRouteStatus('idle'); setRecommendationData(null); setRecommendationStatus('idle'); setRecommendationError('') }}
               onClearDestination={() => { selectedDestinationId.current = null; setSelected(null); setReportSummary(null); setReportStatus('idle'); setReportError(''); setReportMessage(''); setRoute(null); setRouteError(''); setRouteStatus('idle') }}
               onClearAll={() => { setOrigin(null); selectedDestinationId.current = null; setSelected(null); setReportSummary(null); setReportStatus('idle'); setReportError(''); setReportMessage(''); setRoute(null); setRouteError(''); setRouteStatus('idle'); setRecommendationData(null); setRecommendationStatus('idle'); setRecommendationError('') }}
+              onSnapChange={handleSheetSnapChange}
+              snap={mobileSheetSnap}
               onRetryRoute={() => { setRoute(null); setRouteError(''); setRouteStatus('loading'); setRetryCount((count) => count + 1) }} />
           </div>
           <div className={`reveal-section reveal-section--map${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
-            <MapPanel onSelect={handleSelectDestination} origin={origin} route={route} choosingOrigin={choosingOrigin} reportSummary={reportSummary} reportStatus={reportStatus} selectedDestinationId={selected?.id} selectedDestination={selected} currentTime={currentTime} simulationState={simulationState} onOriginSelect={handleSetOrigin} onCancelOriginSelection={() => setChoosingOrigin(false)} />
+            <MapPanel onSelect={handleSelectDestination} origin={origin} route={route} choosingOrigin={choosingOrigin} reportSummary={reportSummary} reportStatus={reportStatus} selectedDestinationId={selected?.id} selectedDestination={selected} currentTime={currentTime} simulationState={simulationState} onOriginSelect={handleSetOrigin} onCancelOriginSelection={() => setChoosingOrigin(false)} sheetSnap={mobileSheetSnap} onCollapseSheet={() => setMobileSheetSnap('peek')} />
           </div>
           <div className="redesign-footer">Crowd estimates are planning guidance, not live headcounts. Check official site information before visiting.</div>
         </main>

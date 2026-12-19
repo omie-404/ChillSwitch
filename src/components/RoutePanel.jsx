@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getDelhiHour, getHourlyCrowdScore } from '../data/hourlyCrowdProfiles'
 import { estimateCrowd, getCrowdLevel } from '../engine/crowd'
 import { simulationSettings } from '../config/simulation'
@@ -36,10 +36,19 @@ export default function RoutePanel({
   onClearDestination,
   onClearAll,
   onRetryRoute,
+  onSnapChange,
+  snap = 'peek',
 }) {
   const [tab, setTab] = useState('route')
-  const [snap, setSnap] = useState('peek')
   const [pointerY, setPointerY] = useState(null)
+  const setSnap = (next) => onSnapChange?.(next)
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setSnap('peek')
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
   const arrival = route ? new Date(currentTime + route.durationMinutes * 60_000) : null
   const report = reportSummary?.placeId === selected?.id ? reportSummary : null
   const crowdScore = selected && arrival
@@ -52,7 +61,7 @@ export default function RoutePanel({
 
   function setSnapBy(direction) {
     const snaps = ['peek', 'half', 'full']
-    setSnap((value) => snaps[Math.max(0, Math.min(2, snaps.indexOf(value) + direction))])
+    setSnap(snaps[Math.max(0, Math.min(2, snaps.indexOf(snap) + direction))])
   }
 
   function handleTabKeyDown(event) {
@@ -98,6 +107,7 @@ export default function RoutePanel({
           setPointerY(null)
         }}
       ><span aria-hidden="true" /></button>
+      {snap !== 'peek' && <button type="button" className="mobile-sheet-collapse" onClick={() => setSnap('peek')}>Collapse</button>}
 
       <nav className="mobile-sheet-tabs" role="tablist" aria-label="Place details">
         {['route', 'ideas', 'report'].map((value) => (

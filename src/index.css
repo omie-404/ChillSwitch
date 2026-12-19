@@ -563,6 +563,15 @@
 .demo-close { position: absolute; top: 10px; right: 14px; width: 44px; height: 44px; border: 0; background: transparent; font-size: 26px; color: var(--ink); }
 .mobile-sheet-handle { display: none; }
 @media (max-width: 1023px) {
+  .leaflet-popup.destination-estimate-popup { max-width: 200px; }
+  .leaflet-popup.destination-estimate-popup .leaflet-popup-content-wrapper { padding: 8px 10px; }
+  .leaflet-popup.destination-estimate-popup .leaflet-popup-content { width: auto !important; max-width: 180px; }
+  .destination-estimate-popup .destination-popup-name { font-size: 13px; line-height: 1.25; }
+  .destination-estimate-popup .destination-popup-details,
+  .destination-estimate-popup .destination-popup-note { display: none; }
+  .destination-estimate-popup .destination-popup-crowd { display: inline-flex; margin-top: 5px; padding: 3px 7px; border-radius: 999px; background: #f1f6f3; font-size: 12px; }
+  .destination-estimate-popup .destination-popup-crowd-bar { margin-top: 6px; height: 4px; }
+  .mobile-sheet-collapse { position: absolute; z-index: 2; top: 9px; right: 18px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: white; color: var(--accent); font-size: 12px; font-weight: 700; }
   .redesign-app { padding: 0; }
   .redesign-topbar { position: fixed; z-index: 1050; inset: max(12px, env(safe-area-inset-top)) 16px auto; height: 52px; pointer-events: none; }
   .brand-lockup { pointer-events: auto; min-width: 0; height: 52px; gap: 12px; padding: 0 18px; border-radius: 20px; background: #044030f2; box-shadow: 0 8px 24px #0a28204a; color: #f1f8ec; }
