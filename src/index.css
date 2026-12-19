@@ -205,3 +205,20 @@
 .leaflet-control-attribution a:hover {
   color: #18332e;
 }
+
+.leaflet-popup.destination-estimate-popup {
+  transition: opacity 450ms ease;
+}
+
+.leaflet-popup.destination-estimate-popup .leaflet-popup-content-wrapper {
+  transition: transform 450ms ease;
+}
+
+.leaflet-popup.destination-estimate-popup--closing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.leaflet-popup.destination-estimate-popup--closing .leaflet-popup-content-wrapper {
+  transform: translateY(6px) scale(0.98);
+}

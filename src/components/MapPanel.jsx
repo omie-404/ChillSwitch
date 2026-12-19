@@ -13,6 +13,7 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import { destinations } from '../data/destinations'
+import crowdInfoIcon from '../assets/info.png'
 import chillZones from '../data/chillZones.json'
 import chillZoneExclusions from '../data/chillZoneExclusions.json'
 import { CHILL_ZONE_RADIUS_M, getNearbyChillZones } from '../utils/chillZones'
@@ -34,13 +35,113 @@ const chillZoneIcon = (number) =>
     iconAnchor: [15, 34],
   })
 
-function ChillZoneMapControl({ active, destination, zones, selectedZone, markerRefs }) {
+function DestinationFocusControl({ destination, requestId, zoomIn }) {
   const map = useMap()
+  const focusBase = useRef({ destinationId: null, zoom: null })
+
   useEffect(() => {
-    if (!active || !destination) {
-      map.flyToBounds(destinationPositions, { padding: [30, 30], maxZoom: 12, duration: 0.8 })
+    if (!destination || !requestId) return
+    const frame = requestAnimationFrame(() => {
+      map.invalidateSize({ pan: false })
+      if (focusBase.current.destinationId !== destination.id) {
+        focusBase.current = {
+          destinationId: destination.id,
+          zoom: map.getZoom(),
+        }
+      }
+      const baseZoom = focusBase.current.zoom
+      const zoom = zoomIn
+        ? Math.min(map.getMaxZoom(), Math.max(baseZoom + 2, 13))
+        : baseZoom
+      const markerPoint = map.project([destination.lat, destination.lng], zoom)
+      const mapHeight = map.getSize().y
+      const adjustedCenter = map.unproject(
+        [markerPoint.x, markerPoint.y - mapHeight * 0.25],
+        zoom,
+      )
+
+      map.flyTo(adjustedCenter, zoom, { duration: 0.7 })
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [destination, map, requestId, zoomIn])
+
+  return null
+}
+
+function DestinationPopupAutoClose() {
+  const map = useMap()
+  const closeTimer = useRef(null)
+
+  function cancelClose() {
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = null
+    map
+      .getContainer()
+      .querySelector('.leaflet-popup.destination-estimate-popup')
+      ?.classList.remove('destination-estimate-popup--closing')
+  }
+
+  function startClose() {
+    const popupElement = map
+      .getContainer()
+      .querySelector('.leaflet-popup.destination-estimate-popup')
+    if (closeTimer.current || !popupElement) return
+
+    popupElement.classList.add('destination-estimate-popup--closing')
+    closeTimer.current = window.setTimeout(() => {
+      map.closePopup()
+      closeTimer.current = null
+    }, 450)
+  }
+
+  useMapEvents({ mousemove: startClose })
+
+  useEffect(() => {
+    const container = map.getContainer()
+    map.on('popupopen', cancelClose)
+    container.addEventListener('touchstart', startClose, { passive: true })
+
+    return () => {
+      window.clearTimeout(closeTimer.current)
+      map.off('popupopen', cancelClose)
+      container.removeEventListener('touchstart', startClose)
+    }
+  }, [map])
+
+  return null
+}
+
+function ChillZoneMapControl({
+  active,
+  destination,
+  zones,
+  selectedZone,
+  markerRefs,
+  crowdInfoOpen,
+  onMapActivity,
+}) {
+  const map = useMap()
+  const wasActive = useRef(false)
+  useMapEvents({
+    mousemove() {
+      if (crowdInfoOpen) onMapActivity()
+    },
+  })
+  useEffect(() => {
+    if (!active) {
+      if (wasActive.current) {
+        map.flyToBounds(destinationPositions, {
+          padding: [30, 30],
+          maxZoom: 12,
+          duration: 0.8,
+        })
+      }
+      wasActive.current = false
       return
     }
+    if (!destination) return
+    wasActive.current = true
     const latitudeOffset = CHILL_ZONE_RADIUS_M / 111_320
     const longitudeOffset =
       CHILL_ZONE_RADIUS_M /
@@ -169,10 +270,24 @@ function MapPanel({
   onCancelOriginSelection,
 }) {
   const [tileError, setTileError] = useState(false)
+  const [crowdInfoOpen, setCrowdInfoOpen] = useState(true)
+  const crowdInfoTimer = useRef(null)
+  const [destinationFocus, setDestinationFocus] = useState(null)
+  const [destinationFocusRequestId, setDestinationFocusRequestId] = useState(0)
+  const [destinationFocusZoomIn, setDestinationFocusZoomIn] = useState(false)
+  const previousDestinationClick = useRef(null)
   const [chillDestinationId, setChillDestinationId] = useState(null)
   const chillMode = selectedDestination?.id === chillDestinationId
   const [selectedZone, setSelectedZone] = useState(null)
   const markerRefs = useRef({})
+  useEffect(() => {
+    crowdInfoTimer.current = window.setTimeout(() => {
+      setCrowdInfoOpen(false)
+      crowdInfoTimer.current = null
+    }, 2000)
+
+    return () => window.clearTimeout(crowdInfoTimer.current)
+  }, [])
   const nearbyZones = useMemo(
     () =>
       selectedDestination
@@ -199,7 +314,33 @@ function MapPanel({
   const nextHour = (currentHour + 1) % 24
   const hourLabel = `${String(currentHour).padStart(2, '0')}:00–${String(nextHour).padStart(2, '0')}:00`
 
+  function cancelCrowdInfoClose() {
+    window.clearTimeout(crowdInfoTimer.current)
+    crowdInfoTimer.current = null
+  }
+
+  function scheduleCrowdInfoClose(delayMs = 500) {
+    cancelCrowdInfoClose()
+    crowdInfoTimer.current = window.setTimeout(() => {
+      setCrowdInfoOpen(false)
+      crowdInfoTimer.current = null
+    }, delayMs)
+  }
+
+  function showCrowdInfo() {
+    cancelCrowdInfoClose()
+    setCrowdInfoOpen(true)
+  }
+
   function handleMarkerClick(destination) {
+    const clickCount =
+      previousDestinationClick.current?.id === destination.id
+        ? previousDestinationClick.current.count + 1
+        : 1
+    previousDestinationClick.current = { id: destination.id, count: clickCount }
+    setDestinationFocusZoomIn(clickCount % 2 === 0)
+    setDestinationFocus(destination)
+    setDestinationFocusRequestId((requestId) => requestId + 1)
     if (onSelect) {
       onSelect(destination)
     }
@@ -244,6 +385,9 @@ function MapPanel({
     <section
       id="interactive-delhi-map"
       aria-label="Interactive Delhi map"
+      onTouchStart={() => {
+        if (crowdInfoOpen) scheduleCrowdInfoClose()
+      }}
       className="relative h-[55vh] min-h-[300px] max-h-[55vh] overflow-hidden rounded-xl border border-[#e5e9e2] bg-[#f2f5ef] max-[899px]:h-[min(400px,55vh)] max-[899px]:max-h-[400px]"
     >
       <MapContainer
@@ -259,12 +403,20 @@ function MapPanel({
           choosingOrigin={choosingOrigin}
           onOriginSelect={onOriginSelect}
         />
+        <DestinationFocusControl
+          destination={destinationFocus}
+          requestId={destinationFocusRequestId}
+          zoomIn={destinationFocusZoomIn}
+        />
+        <DestinationPopupAutoClose />
         <ChillZoneMapControl
           active={chillMode}
           destination={selectedDestination}
           zones={nearbyZones}
           selectedZone={activeZone}
           markerRefs={markerRefs}
+          crowdInfoOpen={crowdInfoOpen}
+          onMapActivity={scheduleCrowdInfoClose}
         />
         <TileLayer
           attribution="Place data &copy; OpenStreetMap contributors"
@@ -332,7 +484,13 @@ function MapPanel({
               }}
               interactive={!chillMode || destination.id === selectedDestination?.id}
             >
-              <Popup closeButton={false}>
+              <Popup
+                closeButton={false}
+                className="destination-estimate-popup"
+                autoPan
+                autoPanPaddingTopLeft={[24, 56]}
+                autoPanPaddingBottomRight={[24, 24]}
+              >
                 <div className="destination-popup">
                   <p className="destination-popup-name">{destination.name}</p>
                   <p className="destination-popup-details">
@@ -419,31 +577,60 @@ function MapPanel({
         )}
       </MapContainer>
       <div
-        aria-label="Estimated crowd level colours"
-        className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-xl border border-white/80 bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm"
+        className="pointer-events-none absolute bottom-3 left-3 z-[450]"
+        onMouseEnter={showCrowdInfo}
+        onMouseLeave={scheduleCrowdInfoClose}
+        onFocusCapture={showCrowdInfo}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            scheduleCrowdInfoClose()
+          }
+        }}
       >
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
-          {simulatedTime ? 'Simulated hourly crowd estimate' : 'Hourly crowd estimate'}{' '}
-          · {hourLabel} Delhi time
-        </p>
-        <p className="mb-1.5 max-w-48 text-[9px] leading-3 text-[#829087]">
-          User-provided hourly estimates, not live headcounts. Recent reports
-          load for the selected place.
-        </p>
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
-          {crowdLevels.map((level) => (
-            <span
-              key={level}
-              className="flex items-center gap-1.5 text-[10px] text-[#526158]"
-            >
-              <span
-                aria-hidden="true"
-                className={`size-2 rounded-full crowd-level--${level.toLowerCase()}`}
-              />
-              {level}
-            </span>
-          ))}
+        <div
+          id="hourly-crowd-estimate-info"
+          role="tooltip"
+          aria-hidden={!crowdInfoOpen}
+          className={`pointer-events-auto absolute bottom-14 left-0 w-[min(260px,calc(100vw-56px))] rounded-xl border border-white/80 bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur-sm transition-[opacity,transform] duration-400 ease-in-out ${crowdInfoOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-1 scale-[0.98] opacity-0'}`}
+        >
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#748078]">
+              {simulatedTime ? 'Simulated hourly crowd estimate' : 'Hourly crowd estimate'}{' '}
+              · {hourLabel} Delhi time
+            </p>
+            <p className="mb-1.5 text-[9px] leading-3 text-[#829087]">
+              User-provided hourly estimates, not live headcounts. Recent reports
+              load for the selected place.
+            </p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {crowdLevels.map((level) => (
+                <span
+                  key={level}
+                  className="flex items-center gap-1.5 text-[10px] text-[#526158]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 rounded-full crowd-level--${level.toLowerCase()}`}
+                  />
+                  {level}
+                </span>
+              ))}
+            </div>
         </div>
+        <button
+          type="button"
+          aria-label="Show hourly crowd estimate"
+          aria-expanded={crowdInfoOpen}
+          aria-controls="hourly-crowd-estimate-info"
+          onClick={() => setCrowdInfoOpen(true)}
+          onPointerUp={(event) => {
+            if (event.pointerType === 'touch') {
+              window.setTimeout(scheduleCrowdInfoClose, 0)
+            }
+          }}
+          className="pointer-events-auto flex size-11 items-center justify-center rounded-full border border-[#dfe6dc] bg-white/95 shadow-md transition hover:scale-105 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#478174]"
+        >
+          <img src={crowdInfoIcon} alt="" className="size-7 opacity-80" />
+        </button>
       </div>
       {choosingOrigin && (
         <div
