@@ -182,11 +182,26 @@ function ChillZoneMapControl({
         .map(({ lat, lng }) => [lat, lng]),
       [destination.lat, destination.lng],
     ]
-    map.flyToBounds([...points, ...circleBounds], {
-      padding: [36, 36],
-      maxZoom: 15,
-      duration: 1.2,
-    })
+    let frame = 0
+    const fitAllZones = () => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => {
+        map.invalidateSize({ pan: false })
+        map.flyToBounds([...points, ...circleBounds], {
+          padding: [48, 48],
+          maxZoom: 17,
+          duration: 1.2,
+        })
+      })
+    }
+
+    fitAllZones()
+    const observer = new ResizeObserver(fitAllZones)
+    observer.observe(map.getContainer())
+    return () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(frame)
+    }
   }, [active, destination, map, zones])
 
   useEffect(() => {
@@ -579,10 +594,12 @@ function MapPanel({
               <Popup
                 closeButton={false}
                 className="destination-estimate-popup"
+                minWidth={160}
+                maxWidth={window.matchMedia('(max-width: 1023px)').matches ? 240 : 220}
                 autoPan
                 keepInView
-                autoPanPaddingTopLeft={[16, mapInsets.top]}
-                autoPanPaddingBottomRight={[16, mapInsets.bottom]}
+                autoPanPaddingTopLeft={[16, mapInsets.top + 12]}
+                autoPanPaddingBottomRight={[16, mapInsets.bottom + 12]}
               >
                 <div className="destination-popup">
                   <p className="destination-popup-name">{destination.name}</p>
