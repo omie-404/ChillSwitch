@@ -542,7 +542,7 @@ function App() {
         </header>
         <main className="app-workspace">
           <div className={`reveal-section reveal-section--side${splashFinished ? ` reveal-section--shown reveal-section--${REVEAL_MODE}` : ''}`}>
-            <RoutePanel selected={selected} origin={origin} route={route} routeStatus={routeStatus} routeError={routeError} isLocating={isLocating} currentTime={currentTime} reportSummary={reportSummary} simulationState={simulationState}
+            <RoutePanel key={`route-panel-${selected?.id ?? 'none'}`} selected={selected} origin={origin} route={route} routeStatus={routeStatus} routeError={routeError} isLocating={isLocating} currentTime={currentTime} reportSummary={reportSummary} simulationState={simulationState}
               onUseCurrentLocation={handleUseCurrentLocation} onChooseOrigin={handleChooseOrigin}
               recommendationPanel={<RecommendationPanel origin={origin} intent={recommendationIntent} status={recommendationStatus} recommendations={recommendationData?.recommendations ?? []} weatherExclusions={recommendationData?.weatherExclusions ?? []} dataNote={recommendationData?.dataNote ?? ''} error={recommendationError} onIntentChange={setRecommendationIntent} onRefresh={() => setRecommendationRefreshCount((count) => count + 1)} onSelect={handleSelectDestination} />}
               crowdReportPanel={selected && <CrowdReportPanel destination={selected} summary={reportSummary} status={reportStatus} error={reportError} message={reportMessage} selectedLevel={selectedCrowdLevel} isSubmitting={isSubmittingReport} currentTime={currentTime} onSelectLevel={setSelectedCrowdLevel} onSubmit={handleSubmitReport} />}

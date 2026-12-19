@@ -134,7 +134,7 @@ export default function RoutePanel({
 
         <div className="ideas-content">{recommendationPanel}</div>
 
-        <details className="report-content"><summary>Report how crowded it feels</summary>{crowdReportPanel ?? <p>Select a destination first to send a report.</p>}</details>
+        <details className="report-content" open={tab === 'report'}><summary>Report how crowded it feels</summary>{crowdReportPanel ?? <p>Select a destination first to send a report.</p>}</details>
         <p className="sidebar-footer-note">Crowd estimates are planning guidance, not live headcounts. Check official site information before visiting.</p>
       </div>
     </aside>
