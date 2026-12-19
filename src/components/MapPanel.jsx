@@ -49,6 +49,7 @@ function centreLatLng(map, latlng, zoom, insets, duration = 0.25) {
 
 const destinationPositions = destinations.map(({ lat, lng }) => [lat, lng])
 const crowdLevels = ['Green', 'Yellow', 'Orange', 'Red']
+const chillZoneKey = (zone) => zone.id ?? zone.osmId ?? `${zone.destinationId}:${zone.name}`
 const chillZoneIcon = (number) =>
   divIcon({
     className: 'chill-zone-marker-wrapper',
@@ -207,7 +208,7 @@ function ChillZoneMapControl({
   useEffect(() => {
     if (!selectedZone) return
     centreLatLng(map, [selectedZone.lat, selectedZone.lng], Math.max(map.getZoom(), 16), insets, 0.8)
-    window.setTimeout(() => markerRefs.current[selectedZone.osmId]?.openPopup(), 850)
+    window.setTimeout(() => markerRefs.current[chillZoneKey(selectedZone)]?.openPopup(), 850)
   }, [map, markerRefs, selectedZone, insets])
   return null
 }
@@ -668,9 +669,9 @@ function MapPanel({
             {nearbyZones.map((zone, index) =>
               zone.lat !== null && zone.lng !== null ? (
               <Marker
-                key={zone.osmId}
+                key={chillZoneKey(zone)}
                 ref={(marker) => {
-                  markerRefs.current[zone.osmId] = marker
+                  markerRefs.current[chillZoneKey(zone)] = marker
                 }}
                 position={[zone.lat, zone.lng]}
                 icon={chillZoneIcon(index + 1)}
@@ -773,7 +774,7 @@ function MapPanel({
           {nearbyZones.length ? (
             <ol className="mt-3 divide-y divide-[#edf0eb]">
               {nearbyZones.map((zone, index) => (
-                <li key={zone.osmId}>
+                <li key={chillZoneKey(zone)}>
                   <button
                     type="button"
                     onClick={() => setSelectedZone(zone)}
@@ -790,7 +791,9 @@ function MapPanel({
                       <span className="text-xs capitalize text-[#758078]">
                         {zone.lat === null
                           ? 'Location not found'
-                          : zone.type.replaceAll('_', ' ')}
+                          : zone.availabilityStatus === 'permanently closed'
+                            ? 'Permanently closed'
+                            : zone.type.replaceAll('_', ' ')}
                       </span>
                     </span>
                     <span className="text-sm tabular-nums text-[#526158]">
