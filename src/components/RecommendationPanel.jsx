@@ -67,24 +67,22 @@ function RecommendationPanel({
           )}
         </div>
 
-        <label
-          className="mt-3 block text-xs font-medium text-[#526158]"
-          htmlFor="recommendation-intent"
-        >
+        <p id="recommendation-intent-label" className="mt-3 block text-xs font-medium text-[#55675f]">
           What kind of visit sounds good?
-        </label>
-        <select
-          id="recommendation-intent"
-          value={intent}
-          onChange={(event) => onIntentChange(event.target.value)}
-          className="mt-1.5 w-full rounded-xl border border-[#dfe6dc] bg-white px-3 py-2.5 text-sm text-[#18332e] outline-none focus:border-[#478174] focus:ring-2 focus:ring-[#478174]/15"
-        >
+        </p>
+        <div id="recommendation-intent" role="group" aria-labelledby="recommendation-intent-label" className="visit-type-options">
           {travelIntents.map((option) => (
-            <option key={option.value} value={option.value}>
+            <button
+              key={option.value || 'any'}
+              type="button"
+              aria-pressed={intent === option.value}
+              onClick={() => onIntentChange(option.value)}
+              className={`visit-type-chip${intent === option.value ? ' visit-type-chip--selected' : ''}`}
+            >
               {option.label}
-            </option>
+            </button>
           ))}
-        </select>
+        </div>
       </div>
 
       {!origin && (
